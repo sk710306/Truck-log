@@ -1236,9 +1236,14 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
+        reader.onerror = () => {
+            setIoMsg("파일을 읽지 못했어요. 다시 선택해 주세요.");
+            e.target.value = "";
+        };
         reader.onload = () => {
             try {
-                const parsed = JSON.parse(String(reader.result || "{}"));
+                const rawText = String(reader.result || "{}").replace(/^\uFEFF/, "").trim();
+                const parsed = JSON.parse(rawText);
                 const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
                 let count = 0;
                 for (const k of Object.keys(data)) {
@@ -1294,7 +1299,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "\uBC31\uC5C5 \uD30C\uC77C \uBD88\uB7EC\uC624\uAE30 (.json)"),
-            React.createElement("input", { ref: fileInputRef, type: "file", accept: ".json,application/json", onChange: handleImportFile, style: { display: "none" } }),
+            React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600 } }, ioMsg))));
 }
 /* ---------- Root App ---------- */
@@ -1473,7 +1478,7 @@ function TruckLogApp() {
                     React.createElement(ChevronRight, { size: 18 })))),
         React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
             React.createElement("div", { key: tab, className: direction >= 0 ? "tl-slide-fwd" : "tl-slide-back" },
-                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab, onDataChange: refreshTotals }),
+                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab, onDataChange: () => { refreshTotals(); storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v)); } }),
                 tab === "hwanbong" && React.createElement(TransportSection, { catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "gocheol" && React.createElement(TransportSection, { catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "shredder" && React.createElement(TransportSection, { catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),

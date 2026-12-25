@@ -53,12 +53,23 @@ public class MainActivity extends Activity {
                 }
                 filePathCallback = callback;
                 try {
-                    Intent intent = params.createIntent();
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
                     startActivityForResult(intent, FILE_CHOOSER_REQ);
                     return true;
-                } catch (Exception e) {
-                    filePathCallback = null;
-                    return false;
+                } catch (Exception e1) {
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("*/*");
+                        startActivityForResult(Intent.createChooser(fallback, "백업 파일 선택"), FILE_CHOOSER_REQ);
+                        return true;
+                    } catch (Exception e2) {
+                        filePathCallback.onReceiveValue(null);
+                        filePathCallback = null;
+                        return false;
+                    }
                 }
             }
         });
@@ -74,6 +85,12 @@ public class MainActivity extends Activity {
             if (resultCode == Activity.RESULT_OK && data != null) {
                 if (data.getData() != null) {
                     results = new Uri[]{ data.getData() };
+                } else if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    int n = data.getClipData().getItemCount();
+                    results = new Uri[n];
+                    for (int i = 0; i < n; i++) {
+                        results[i] = data.getClipData().getItemAt(i).getUri();
+                    }
                 }
             }
             filePathCallback.onReceiveValue(results);
