@@ -329,7 +329,7 @@ const TABS = [
     { key: "fuel", label: "연료", icon: Fuel, color: "var(--rust)", desc: "연료·요소수 지출" },
     { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 관리" },
     { key: "settlement", label: "결산", icon: Calculator, color: "var(--accent)", desc: "월별 결산 확인" },
-    { key: "settings", label: "설정", icon: makeIcon("\u2699\uFE0F"), color: "#5C6670", desc: "저장 · 백업 · 이미지" },
+    { key: "settings", label: "설정", icon: makeIcon("\u2699\uFE0F"), color: "#5C6670", desc: "저장 · 백업" },
 ];
 /* ---------- Field primitives ---------- */
 function Field({ label, children, span }) {
@@ -1348,8 +1348,506 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const [preview, setPreview] = useState(null);
-    const [imgBusy, setImgBusy] = useState("");
+    const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
+    const [backupFolder, setBackupFolder] = useState(() => {
+        if (hasNativeBackup && typeof window.AndroidBackup.getBackupFolderLabel === "function") {
+            try { return window.AndroidBackup.getBackupFolderLabel() || ""; } catch (e) { return ""; }
+        }
+        return "";
+    });
+    const [backupList, setBackupList] = useState(null);
+    useEffect(() => {
+        if (!hasNativeBackup) return;
+        window.__onBackupFolderPicked = (label) => {
+            setBackupFolder(label || "");
+            setBackupList(null);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : "기본 저장 폴더(Download/운송/작업일지백업)로 되돌렸어요.");
+        };
+        window.__onNativeBackupFileRead = (status, filename, content) => {
+            if (status === "OK") {
+                restoreJsonText(content, filename);
+            } else {
+                setIoMsg(`파일 읽기 실패(${filename || "선택 파일"}): ${content || "오류"}`);
+            }
+        };
+        return () => {
+            if (window.__onBackupFolderPicked) delete window.__onBackupFolderPicked;
+            if (window.__onNativeBackupFileRead) delete window.__onNativeBackupFileRead;
+        };
+    }, [hasNativeBackup, month, onDataChange]);
+    function restoreJsonText(rawText, filename) {
+        try {
+            const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
+            if (!clean) {
+                setIoMsg(`선택한 파일(${filename || "백업"})이 비어 있어요.`);
+                return;
+            }
+            const lowerName = String(filename || "").toLowerCase();
+            if (lowerName.endsWith(".csv") || clean.startsWith("구분,일자,")) {
+                const fnMonth = (String(filename || "").match(/(\d{4}-\d{2})/) || [])[1] || month;
+                const res = restoreCsvIntoStorage(clean, fnMonth);
+                if (onDataChange) onDataChange(res.latestMonth);
+                if (res.count > 0) {
+                    setIoMsg(`${filename ? filename + " · " : ""}엑셀(CSV) ${res.count}건 복원 완료!${res.latestMonth ? " (" + monthLabel(res.latestMonth) + " 이동)" : ""}`);
+                } else {
+                    setIoMsg(res.error || "엑셀(CSV)에서 복원할 운행 기록을 찾지 못했어요.");
+                }
+                return;
+            }
+            const parsed = JSON.parse(clean);
+            const data = parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+            if (!data || typeof data !== "object") {
+                setIoMsg("백업 파일(.json) 안의 데이터 형식이 올바르지 않아요.");
+                return;
+            }
+            let count = 0;
+            let latestMonth = null;
+            for (const k of Object.keys(data)) {
+                if (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:")) {
+                    const val = typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]);
+                    localStorage.setItem(k, val);
+                    count++;
+                    const m = k.match(/^(?:entries|settlement):(\d{4}-\d{2})/);
+                    if (m && (!latestMonth || m[1] > latestMonth)) latestMonth = m[1];
+                }
+            }
+            if (onDataChange) onDataChange(latestMonth);
+            if (count > 0) {
+                setIoMsg(`${filename ? filename + " · " : ""}${count}개 항목 복원 완료!${latestMonth ? " (" + monthLabel(latestMonth) + " 이동)" : ""}`);
+            } else {
+                const sampleKeys = Object.keys(data).slice(0, 4).join(", ") || "없음";
+                setIoMsg(`복원할 운행 기록을 찾지 못했어요. (파일 내 키: ${sampleKeys})`);
+            }
+        }
+        catch (err) {
+            setIoMsg(`백업 파일 오류: ${(err && err.message) ? err.message : "JSON 형식 오류"}`);
+        }
+    }
+    function handleOpenBackupList() {
+        if (!hasNativeBackup || typeof window.AndroidBackup.listBackupFiles !== "function") return;
+        try {
+            const raw = window.AndroidBackup.listBackupFiles();
+            const arr = JSON.parse(raw || "[]");
+            if (!Array.isArray(arr) || arr.length === 0) {
+                setBackupList([]);
+                setIoMsg("이 폴더에 .json / .csv 백업 파일이 없어요.");
+            } else {
+                setBackupList(arr);
+                setIoMsg(`백업 파일 ${arr.length}개를 찾았어요. 탭해서 불러오세요.`);
+            }
+        } catch (e) {
+            setIoMsg("백업 목록을 불러오지 못했어요.");
+        }
+    }
+    function handleRestoreFromNative(uri, name) {
+        if (!hasNativeBackup || typeof window.AndroidBackup.readBackupFile !== "function") return;
+        try {
+            const res = String(window.AndroidBackup.readBackupFile(uri) || "");
+            if (res.startsWith("OK:")) {
+                restoreJsonText(res.slice(3), name || "");
+                setBackupList(null);
+            } else {
+                setIoMsg("파일을 읽지 못했어요: " + res.replace(/^ERR:/, ""));
+            }
+        } catch (e) {
+            setIoMsg("파일을 읽는 중 오류가 발생했어요.");
+        }
+    }
+    async function handleExportJson() {
+        try {
+            const dump = {};
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:"))) {
+                    dump[k] = localStorage.getItem(k);
+                }
+            }
+            const payload = JSON.stringify({ app: "truck-log", version: 1, exportedAt: new Date().toISOString(), data: dump }, null, 2);
+            const filename = `작업일지_백업_${new Date().toISOString().slice(0, 10)}.json`;
+            const res = exportFileHelper(payload, filename, "application/json");
+            if (res.ok && navigator.canShare) {
+                try {
+                    const file = new File([res.blob], filename, { type: "application/json" });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file] });
+                    }
+                } catch (e) { /* ignored */ }
+            }
+            setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `백업 파일(${Object.keys(dump).length}개 항목) 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
+        }
+        catch (e) {
+            setIoMsg("백업 중 오류가 발생했어요.");
+        }
+    }
+    function handleExportCsv() {
+        const csv = buildMonthCsv(month, truckNumber);
+        const filename = `작업일지_${month}_${truckNumber || "5860"}.csv`;
+        const res = exportFileHelper(csv, filename, "text/csv;charset=utf-8");
+        if (onDataChange) onDataChange();
+        setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(CSV) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
+    }
+    function handleImportFile(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onerror = () => {
+            setIoMsg("파일을 읽지 못했어요. 다시 선택해 주세요.");
+            e.target.value = "";
+        };
+        reader.onload = () => {
+            restoreJsonText(reader.result, file.name);
+            e.target.value = "";
+        };
+        reader.readAsText(file, "utf-8");
+    }
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14 } },
+        React.createElement("div", { style: { background: "var(--ink)", borderRadius: 16, padding: "18px", color: "#fff", textAlign: "center" } },
+            React.createElement("div", { className: "tl-display", style: { fontSize: 20 } },
+                monthLabel(month),
+                " \uACB0\uC0B0")),
+        React.createElement(SectionCard, { title: "\uC9C0\uCD9C" },
+            React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+                fixedItems.map((it) => (React.createElement("div", { key: it.id, style: { display: "flex", gap: 6, alignItems: "center" } },
+                    React.createElement(TextInput, { value: it.label, onChange: (e) => updateItem(fixedItems, setFixedItems, it.id, { label: e.target.value }), placeholder: "\uD56D\uBAA9\uBA85", style: { flex: 1 } }),
+                    React.createElement(CommaNumInput, { value: it.amount, onChange: (e) => updateItem(fixedItems, setFixedItems, it.id, { amount: e.target.value }), placeholder: "0", style: { width: 112, textAlign: "right" } }),
+                    React.createElement(ConfirmDeleteButton, { onConfirm: () => removeItem(fixedItems, setFixedItems, it.id), size: 16 })))),
+                variableItems.map((it) => (React.createElement("div", { key: it.id, style: { display: "flex", gap: 6, alignItems: "center" } },
+                    React.createElement(TextInput, { value: it.label, onChange: (e) => updateItem(variableItems, setVariableItems, it.id, { label: e.target.value }), placeholder: "\uD56D\uBAA9\uBA85 (\uC608: \uD558\uC774\uD328\uC2A4)", style: { flex: 1 } }),
+                    React.createElement(CommaNumInput, { value: it.amount, onChange: (e) => updateItem(variableItems, setVariableItems, it.id, { amount: e.target.value }), placeholder: "0", style: { width: 112, textAlign: "right" } }),
+                    React.createElement(ConfirmDeleteButton, { onConfirm: () => removeItem(variableItems, setVariableItems, it.id), size: 16 })))),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, marginTop: 4, paddingTop: 10, borderTop: "1.5px dashed var(--line)" } },
+                    React.createElement("div", { onClick: onNavigate ? () => onNavigate("fuel") : undefined, style: {
+                            display: "flex", justifyContent: "space-between", alignItems: "center",
+                            background: "#FDF2EE", border: "1.5px solid rgba(193,68,14,0.28)", borderRadius: 10,
+                            padding: "11px 12px", cursor: onNavigate ? "pointer" : "default"
+                        } },
+                        React.createElement("span", { style: { fontWeight: 700, fontSize: 13.5, color: "var(--rust)", display: "flex", alignItems: "center", gap: 4 } },
+                            "\uC5F0\uB8CC \uBC0F \uC694\uC18C\uC218",
+                            React.createElement("span", { style: { fontSize: 11, fontWeight: 500, color: "var(--sub)" } }, "(\uC5F0\uB8CC \uC2DC\uD2B8 \uCD1D\uC561)")),
+                        React.createElement("span", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 700, color: "var(--rust)", display: "flex", alignItems: "center", gap: 4 } },
+                            won(totals.fuelTotal),
+                            "\uC6D0",
+                            onNavigate && React.createElement(ChevronRight, { size: 15 }))),
+                    React.createElement("div", { onClick: onNavigate ? () => onNavigate("maintenance") : undefined, style: {
+                            display: "flex", justifyContent: "space-between", alignItems: "center",
+                            background: "#EEF7F2", border: "1.5px solid rgba(44,122,84,0.28)", borderRadius: 10,
+                            padding: "11px 12px", cursor: onNavigate ? "pointer" : "default"
+                        } },
+                        React.createElement("span", { style: { fontWeight: 700, fontSize: 13.5, color: "var(--green)", display: "flex", alignItems: "center", gap: 4 } },
+                            "\uC815\uBE44",
+                            React.createElement("span", { style: { fontSize: 11, fontWeight: 500, color: "var(--sub)" } }, "(\uC815\uBE44 \uC2DC\uD2B8 \uCD1D\uC561)")),
+                        React.createElement("span", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 700, color: "var(--green)", display: "flex", alignItems: "center", gap: 4 } },
+                            won(totals.maintenanceTotal),
+                            "\uC6D0",
+                            onNavigate && React.createElement(ChevronRight, { size: 15 }))))),
+            React.createElement("button", { onClick: () => addItem(variableItems, setVariableItems), style: {
+                    marginTop: 10, width: "100%", background: "#fff", color: "var(--ink)", border: "1.5px dashed var(--line)",
+                    borderRadius: 10, padding: "9px", fontSize: 13, fontWeight: 700, cursor: "pointer",
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                } },
+                React.createElement(Plus, { size: 15 }),
+                " \uD56D\uBAA9 \uCD94\uAC00")),
+        React.createElement("div", { style: { background: "var(--rust)", borderRadius: 14, padding: "14px 16px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+            React.createElement("span", { className: "tl-display", style: { fontSize: 16 } }, "\uC9C0\uCD9C \uCD1D\uACC4"),
+            React.createElement("span", { className: "tl-mono", style: { fontSize: 20, fontWeight: 700 } },
+                won(totalSpend),
+                "\uC6D0")),
+        React.createElement(SectionCard, { title: "\uB9E4\uCD9C (\uD488\uBAA9\uBCC4)" },
+            React.createElement("div", { className: "tl-mono", style: { display: "flex", flexDirection: "column", gap: 8, fontSize: 13 } },
+                React.createElement(RevenueRow, { label: "\uD658\uBD09", t: totals.hwanbong, onClick: onNavigate ? () => onNavigate("hwanbong") : undefined }),
+                React.createElement(RevenueRow, { label: "\uACE0\uCCA0", t: totals.gocheol, onClick: onNavigate ? () => onNavigate("gocheol") : undefined }),
+                React.createElement(RevenueRow, { label: "\uC288\uB808\uB354", t: totals.shredder, onClick: onNavigate ? () => onNavigate("shredder") : undefined }))),
+        React.createElement("div", { style: { background: "var(--green)", borderRadius: 14, padding: "14px 16px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+            React.createElement("span", { className: "tl-display", style: { fontSize: 16 } }, "\uCD1D \uB9E4\uCD9C\uC561"),
+            React.createElement("span", { className: "tl-mono", style: { fontSize: 20, fontWeight: 700 } },
+                won(totalRevenue),
+                "\uC6D0")),
+        React.createElement("div", { style: { display: "flex", justifyContent: "center", padding: "22px 0 10px" } },
+            React.createElement("div", { className: "tl-stamp", style: {
+                    border: `4px solid ${net >= 0 ? "var(--green)" : "var(--rust)"}`,
+                    background: "#FDF6D8",
+                    borderRadius: "50%", width: 168, height: 168, display: "flex", flexDirection: "column",
+                    alignItems: "center", justifyContent: "center", transform: "rotate(-8deg)",
+                    color: net >= 0 ? "var(--green)" : "var(--rust)", position: "relative"
+                } },
+                React.createElement("div", { style: { position: "absolute", inset: 6, border: `1.5px solid ${net >= 0 ? "var(--green)" : "var(--rust)"}`, borderRadius: "50%" } }),
+                React.createElement("div", { className: "tl-display", style: { fontSize: 13, letterSpacing: 2 } }, "\uC21C\uC218\uC785"),
+                React.createElement("div", { className: "tl-mono", style: { fontSize: 19, fontWeight: 700, marginTop: 4, textAlign: "center", padding: "0 8px", color: "#D0021B" } },
+                    net >= 0 ? "" : "−",
+                    won(Math.abs(net))),
+                React.createElement("div", { style: { fontSize: 10, marginTop: 2 } },
+                    "\uC6D0 \u00B7 ",
+                    monthLabel(month)))),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: -6 } },
+            React.createElement(StatChip, { label: "\uBD80\uAC00\uC138 \uD569\uACC4", value: `${won(totalVat)}원` }),
+            React.createElement(StatChip, { label: "\uC9C0\uCD9C", value: `${won(totalSpend)}원` }))));
+}
+function SectionCard({ title, children }) {
+    return (React.createElement("div", { style: { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
+        React.createElement("div", { className: "tl-display", style: { fontSize: 15, marginBottom: 10, color: "var(--ink)" } }, title),
+        children));
+}
+function RowLine({ label, value, onClick }) {
+    return (React.createElement("div", { onClick: onClick, style: {
+            display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--sub)",
+            cursor: onClick ? "pointer" : "default",
+            padding: onClick ? "4px 2px" : 0, borderRadius: 6,
+        } },
+        React.createElement("span", null, label),
+        React.createElement("span", { style: { display: "flex", alignItems: "center", gap: 4 } },
+            won(value),
+            "\uC6D0",
+            onClick && React.createElement(ChevronRight, { size: 14, style: { color: "var(--sub)" } }))));
+}
+function TotalRow({ label, value }) {
+    return (React.createElement("div", { style: { display: "flex", justifyContent: "space-between", marginTop: 10, paddingTop: 10, borderTop: "1.5px dashed var(--line)", fontWeight: 700 } },
+        React.createElement("span", null, label),
+        React.createElement("span", { className: "tl-mono" },
+            won(value),
+            "\uC6D0")));
+}
+function RevenueRow({ label, t, onClick }) {
+    return (React.createElement("div", { onClick: onClick, style: {
+            display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FAF8F2",
+            borderRadius: 8, padding: "8px 10px", cursor: onClick ? "pointer" : "default"
+        } },
+        React.createElement("span", { style: { fontWeight: 700, fontFamily: "'Pretendard', 'Noto Sans KR',sans-serif", display: "flex", alignItems: "center", gap: 3 } },
+            label,
+            onClick && React.createElement(ChevronRight, { size: 14, style: { color: "var(--sub)" } })),
+        React.createElement("span", { style: { display: "flex", gap: 12 } },
+            React.createElement("span", null,
+                "\uC6B4\uC784 ",
+                won(t.fare)),
+            React.createElement("span", null,
+                "\uBD80\uAC00\uC138 ",
+                won(t.vat)),
+            React.createElement("span", { style: { fontWeight: 700 } },
+                "\uB9E4\uCD9C ",
+                won(t.revenue)))));
+}
+/* ---------- Data Export / Import helpers ---------- */
+function exportFileHelper(content, filename, mimeType) {
+    if (window.AndroidBackup && typeof window.AndroidBackup.saveText === "function") {
+        try {
+            const res = window.AndroidBackup.saveText(filename, content, mimeType || "application/octet-stream");
+            if (String(res).startsWith("OK:")) {
+                return { ok: true, path: String(res).slice(3), native: true };
+            }
+        } catch (e) { /* fallback */ }
+    }
+    try {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        return { ok: true, blob };
+    }
+    catch (e) {
+        return { ok: false, error: e };
+    }
+}
+function csvEscape(v) {
+    const s = String(v ?? "");
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function buildMonthCsv(month, truckNumber) {
+    const lines = [];
+    const safeRead = (k, fb) => {
+        try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; }
+    };
+    lines.push(["구분", "일자", "출발지", "도착지", "업체명", "품목/내역", "상차중량(kg)", "감량(kg)", "납품중량(kg)", "중량(kg)", "운임/금액(원)", "부가세(원)", "매출/합계(원)", "비고"].map(csvEscape).join(","));
+    const cats = [
+        { key: "hwanbong", label: "환봉", weighed: false },
+        { key: "gocheol", label: "고철", weighed: true },
+        { key: "shredder", label: "슈레더", weighed: true },
+    ];
+    for (const c of cats) {
+        const rows = safeRead(`entries:${month}:${c.key}`, []);
+        for (const r of rows) {
+            lines.push([
+                c.label, r.date || "", r.from || "", r.to || "", r.client || "", r.item || "",
+                c.weighed ? (r.loadWeight ?? "") : "", c.weighed ? (r.lossWeight ?? "") : "", c.weighed ? (r.deliverWeight ?? "") : "",
+                !c.weighed ? (r.weight ?? "") : "",
+                r.fare ?? 0, r.vat ?? 0, r.revenue ?? 0, r.note || ""
+            ].map(csvEscape).join(","));
+        }
+    }
+    const fuels = safeRead(`entries:${month}:fuel`, []);
+    for (const r of fuels) {
+        const net = (r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0);
+        lines.push([
+            "연료/요소수", r.date || "", "", "", "", `경유 ${r.dieselAmount || 0} / 요소수 ${r.ureaAmount || 0}`,
+            "", "", "", "",
+            (r.dieselAmount || 0) + (r.ureaAmount || 0), -((r.subsidy || 0) + (r.discount || 0)), net, r.note || ""
+        ].map(csvEscape).join(","));
+    }
+    const maints = safeRead(`entries:${month}:maintenance`, []);
+    for (const r of maints) {
+        lines.push([
+            "정비", r.date || "", "", "", "", r.item || "",
+            "", "", "", "",
+            r.amount || 0, 0, r.amount || 0, r.note || ""
+        ].map(csvEscape).join(","));
+    }
+    return "\uFEFF" + lines.join("\r\n");
+}
+function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+            if (ch === '"' && text[i + 1] === '"') {
+                field += '"';
+                i++;
+            } else if (ch === '"') {
+                inQuotes = false;
+            } else {
+                field += ch;
+            }
+        } else {
+            if (ch === '"') {
+                inQuotes = true;
+            } else if (ch === ',') {
+                row.push(field);
+                field = "";
+            } else if (ch === '\r' || ch === '\n') {
+                if (ch === '\r' && text[i + 1] === '\n') i++;
+                row.push(field);
+                field = "";
+                if (row.some((c) => c !== "")) rows.push(row);
+                row = [];
+            } else {
+                field += ch;
+            }
+        }
+    }
+    row.push(field);
+    if (row.some((c) => c !== "")) rows.push(row);
+    return rows;
+}
+function restoreCsvIntoStorage(clean, defaultMonth) {
+    const rows = parseCsvRows(clean);
+    if (rows.length < 2) return { count: 0, latestMonth: null, error: "복원할 데이터 행이 없어요." };
+    const toNum = (v) => {
+        const n = Number(String(v ?? "").replace(/,/g, "").trim());
+        return Number.isFinite(n) ? n : 0;
+    };
+    const grouped = {};
+    let count = 0;
+    let latestMonth = null;
+    for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const catLabel = String(r[0] || "").trim();
+        const date = String(r[1] || "").trim();
+        const mMatch = date.match(/^(\d{4}-\d{2})/);
+        const m = mMatch ? mMatch[1] : defaultMonth;
+        if (!m) continue;
+        if (!latestMonth || m > latestMonth) latestMonth = m;
+        const id = `csv_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+        if (catLabel === "환봉" || catLabel === "고철" || catLabel === "슈레더") {
+            const catKey = catLabel === "환봉" ? "hwanbong" : (catLabel === "고철" ? "gocheol" : "shredder");
+            const storeKey = `entries:${m}:${catKey}`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            const obj = {
+                id,
+                date,
+                from: String(r[2] || "").trim(),
+                to: String(r[3] || "").trim(),
+                client: String(r[4] || "").trim(),
+                item: String(r[5] || "").trim(),
+                fare: toNum(r[10]),
+                vat: toNum(r[11]),
+                revenue: toNum(r[12]) || (toNum(r[10]) + toNum(r[11])),
+                note: String(r[13] || "").trim(),
+            };
+            if (catKey === "hwanbong") {
+                obj.weight = toNum(r[9]);
+            } else {
+                obj.loadWeight = toNum(r[6]);
+                obj.lossWeight = toNum(r[7]);
+                obj.deliverWeight = toNum(r[8]);
+            }
+            grouped[storeKey].push(obj);
+            count++;
+        } else if (catLabel === "연료/요소수" || catLabel === "연료") {
+            const storeKey = `entries:${m}:fuel`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            const itemTxt = String(r[5] || "");
+            const dMatch = itemTxt.match(/경유\s*([\d.,]+)/);
+            const uMatch = itemTxt.match(/요소수\s*([\d.,]+)/);
+            const dieselAmount = dMatch ? toNum(dMatch[1]) : toNum(r[10]);
+            const ureaAmount = uMatch ? toNum(uMatch[1]) : 0;
+            const discountSum = toNum(r[11]) < 0 ? Math.abs(toNum(r[11])) : 0;
+            grouped[storeKey].push({
+                id,
+                date,
+                dieselAmount,
+                ureaAmount,
+                subsidy: discountSum,
+                discount: 0,
+                note: String(r[13] || "").trim(),
+            });
+            count++;
+        } else if (catLabel === "정비" || catLabel === "정비/지출") {
+            const storeKey = `entries:${m}:maintenance`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            grouped[storeKey].push({
+                id,
+                date,
+                item: String(r[5] || "").trim(),
+                amount: toNum(r[10]) || toNum(r[12]),
+                note: String(r[13] || "").trim(),
+            });
+            count++;
+        }
+    }
+    for (const k of Object.keys(grouped)) {
+        localStorage.setItem(k, JSON.stringify(grouped[k]));
+    }
+    return { count, latestMonth, keys: Object.keys(grouped).length };
+}
+/* ---------- Home Screen (탭 선택 메인화면) ---------- */
+function HomeScreen({ truckNumber, month, onSelect }) {
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 18 } },
+        React.createElement("div", { style: { textAlign: "center", padding: "14px 0 4px" } },
+            React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "#F2760D", letterSpacing: 1 } }, monthLabel(month)),
+            React.createElement("div", { className: "tl-display", style: { fontSize: 22, color: "var(--ink)", marginTop: 4 } },
+                truckNumber || "…",
+                " \uCC28\uB7C9 \uC6B4\uD589 \uC77C\uBCF4"),
+            React.createElement("div", { style: { fontSize: 12.5, color: "#F2760D", marginTop: 6 } }, "\uBA54\uB274\uB97C \uC120\uD0DD\uD558\uC138\uC694")),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } }, TABS.map((t) => {
+            const Icon = t.icon;
+            const isFull = t.key === "settings";
+            return (React.createElement("button", { key: t.key, onClick: () => onSelect(t.key), style: {
+                    gridColumn: isFull ? "1 / -1" : undefined,
+                    background: "rgba(255,255,255,0.9)", border: "1.5px solid var(--line)", borderRadius: 18,
+                    padding: isFull ? "16px 18px" : "24px 12px",
+                    display: "flex", flexDirection: isFull ? "row" : "column", alignItems: "center",
+                    justifyContent: isFull ? "center" : undefined, gap: isFull ? 12 : 10,
+                    cursor: "pointer",
+                } },
+                React.createElement("div", { style: {
+                        width: isFull ? 42 : 54, height: isFull ? 42 : 54, borderRadius: "50%", background: t.color,
+                        display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0
+                    } },
+                    React.createElement(Icon, { size: isFull ? 20 : 24 })),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", alignItems: isFull ? "flex-start" : "center", gap: 2 } },
+                    React.createElement("span", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, t.label),
+                    React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", textAlign: isFull ? "left" : "center" } }, t.desc))));
+        }))));
+}
+/* ---------- Settings Screen (설정 · 저장) ---------- */
+function SettingsSection({ truckNumber, month, onDataChange }) {
+    const fileInputRef = useRef(null);
+    const [ioMsg, setIoMsg] = useState("");
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup && typeof window.AndroidBackup.getBackupFolderLabel === "function") {
@@ -1623,16 +2121,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.json / .csv)"),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
-            React.createElement("div", { style: { borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 } },
-                React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)" } }, hasNativeBackup ? `이미지 저장 (${monthLabel(month)} · Download/운송/이미지)` : `이미지 저장 (${monthLabel(month)})`),
-                React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 7 } },
-                    imgSheets.map((cat) => React.createElement("button", { key: cat.key, disabled: imgBusy === cat.key, onClick: () => handleSaveSheetImage(cat), style: {
-                            background: cat.color, color: "#fff", border: "none", borderRadius: 10,
-                            padding: "10px 6px", fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                            opacity: imgBusy === cat.key ? 0.6 : 1
-                        } }, imgBusy === cat.key ? "생성 중…" : `${cat.label} 이미지`)))),
-            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
-        preview && React.createElement(ImagePreviewModal, { url: preview.url, blob: preview.blob, filename: preview.filename, onClose: () => setPreview(null) })));
+            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)))));
 }
 /* ---------- Root App ---------- */
 function TruckLogApp() {
