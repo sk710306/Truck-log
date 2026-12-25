@@ -386,11 +386,15 @@ function CommaNumInput({ value, onChange, ...props }) {
     });
 }
 /* ---------- Generic transport section (환봉 / 고철 / 슈레더) ---------- */
-function TransportSection({ catKey, label, color, weighed, month, truckNumber, onDataChange }) {
+function TransportSection({ catKey, label, color, weighed, month, truckNumber, onDataChange, onModalChange }) {
     const storeKey = `entries:${month}:${catKey}`;
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    useEffect(() => {
+        if (onModalChange) onModalChange(Boolean(open && editingId));
+        return () => { if (onModalChange) onModalChange(false); };
+    }, [open, editingId, onModalChange]);
     const [form, setForm] = useState(blankForm());
     function blankForm() {
         return weighed
@@ -1570,6 +1574,7 @@ function TruckLogApp() {
     }
     const [totals, setTotals] = useState(null);
     const [dataVersion, setDataVersion] = useState(0);
+    const [editModalOpen, setEditModalOpen] = useState(false);
     const [truckNumber, setTruckNumber] = useState(null);
     const [editingTruck, setEditingTruck] = useState(false);
     const [truckDraft, setTruckDraft] = useState("");
@@ -1695,7 +1700,7 @@ function TruckLogApp() {
                 backgroundSize: "cover", backgroundPosition: "68% 85%", backgroundRepeat: "no-repeat",
                 opacity: 0.8, zIndex: 0, pointerEvents: "none",
             } }),
-        React.createElement("div", { style: { background: "var(--ink)", color: "#fff", padding: "14px 16px 12px", position: "sticky", top: 0, zIndex: 10 } },
+        !editModalOpen && React.createElement("div", { style: { background: "var(--ink)", color: "#fff", padding: "14px 16px 12px", position: "sticky", top: 0, zIndex: 10 } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 8 } },
                 tab !== "home" && !editingTruck && (React.createElement("button", { onClick: () => goToTab("home"), style: {
                         background: "rgba(255,255,255,.1)", border: "none", borderRadius: 8, padding: 7, color: "#fff", cursor: "pointer", flexShrink: 0
@@ -1728,18 +1733,18 @@ function TruckLogApp() {
                 React.createElement("span", { className: "tl-mono", style: { fontSize: 15, fontWeight: 700, minWidth: 110, textAlign: "center" } }, monthLabel(month)),
                 React.createElement("button", { onClick: () => setMonth((m) => shiftMonth(m, 1)), style: { background: "rgba(255,255,255,.1)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
                     React.createElement(ChevronRight, { size: 18 })))),
-        React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
+        React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: editModalOpen ? 100 : 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
             React.createElement("div", { key: tab, className: direction >= 0 ? "tl-slide-fwd" : "tl-slide-back" },
                 tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab }),
                 tab === "settings" && React.createElement(SettingsSection, { truckNumber: truckNumber, month: month, onDataChange: (targetMonth) => { if (targetMonth && targetMonth !== month) setMonth(targetMonth); setDataVersion((v) => v + 1); } }),
-                tab === "hwanbong" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
-                tab === "gocheol" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
-                tab === "shredder" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
+                tab === "hwanbong" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
+                tab === "gocheol" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
+                tab === "shredder" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "fuel" && React.createElement(FuelSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals }),
                 tab === "maintenance" && React.createElement(MaintenanceSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals }),
                 tab === "settlement" && totals && React.createElement(SettlementSection, { key: `${month}:${dataVersion}`,  month: month, totals: totals, truckNumber: truckNumber, onNavigate: goToTab }),
                 tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"))),
-        tab !== "home" && (React.createElement("div", { style: {
+        tab !== "home" && !editModalOpen && (React.createElement("div", { style: {
                 position: "sticky", bottom: 0, background: "#fff", borderTop: "1.5px solid var(--line)",
                 display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "6px 2px 8px", zIndex: 10
             } }, TABS.map((t) => {
