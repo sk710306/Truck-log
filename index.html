@@ -1195,6 +1195,124 @@ function buildMonthCsv(month, truckNumber) {
     }
     return "\uFEFF" + lines.join("\r\n");
 }
+function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQuotes) {
+            if (ch === '"' && text[i + 1] === '"') {
+                field += '"';
+                i++;
+            } else if (ch === '"') {
+                inQuotes = false;
+            } else {
+                field += ch;
+            }
+        } else {
+            if (ch === '"') {
+                inQuotes = true;
+            } else if (ch === ',') {
+                row.push(field);
+                field = "";
+            } else if (ch === '\r' || ch === '\n') {
+                if (ch === '\r' && text[i + 1] === '\n') i++;
+                row.push(field);
+                field = "";
+                if (row.some((c) => c !== "")) rows.push(row);
+                row = [];
+            } else {
+                field += ch;
+            }
+        }
+    }
+    row.push(field);
+    if (row.some((c) => c !== "")) rows.push(row);
+    return rows;
+}
+function restoreCsvIntoStorage(clean, defaultMonth) {
+    const rows = parseCsvRows(clean);
+    if (rows.length < 2) return { count: 0, latestMonth: null, error: "복원할 데이터 행이 없어요." };
+    const toNum = (v) => {
+        const n = Number(String(v ?? "").replace(/,/g, "").trim());
+        return Number.isFinite(n) ? n : 0;
+    };
+    const grouped = {};
+    let count = 0;
+    let latestMonth = null;
+    for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const catLabel = String(r[0] || "").trim();
+        const date = String(r[1] || "").trim();
+        const mMatch = date.match(/^(\d{4}-\d{2})/);
+        const m = mMatch ? mMatch[1] : defaultMonth;
+        if (!m) continue;
+        if (!latestMonth || m > latestMonth) latestMonth = m;
+        const id = `csv_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+        if (catLabel === "환봉" || catLabel === "고철" || catLabel === "슈레더") {
+            const catKey = catLabel === "환봉" ? "hwanbong" : (catLabel === "고철" ? "gocheol" : "shredder");
+            const storeKey = `entries:${m}:${catKey}`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            const obj = {
+                id,
+                date,
+                from: String(r[2] || "").trim(),
+                to: String(r[3] || "").trim(),
+                client: String(r[4] || "").trim(),
+                item: String(r[5] || "").trim(),
+                fare: toNum(r[10]),
+                vat: toNum(r[11]),
+                revenue: toNum(r[12]) || (toNum(r[10]) + toNum(r[11])),
+                note: String(r[13] || "").trim(),
+            };
+            if (catKey === "hwanbong") {
+                obj.weight = toNum(r[9]);
+            } else {
+                obj.loadWeight = toNum(r[6]);
+                obj.lossWeight = toNum(r[7]);
+                obj.deliverWeight = toNum(r[8]);
+            }
+            grouped[storeKey].push(obj);
+            count++;
+        } else if (catLabel === "연료/요소수" || catLabel === "연료") {
+            const storeKey = `entries:${m}:fuel`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            const itemTxt = String(r[5] || "");
+            const dMatch = itemTxt.match(/경유\s*([\d.,]+)/);
+            const uMatch = itemTxt.match(/요소수\s*([\d.,]+)/);
+            const dieselAmount = dMatch ? toNum(dMatch[1]) : toNum(r[10]);
+            const ureaAmount = uMatch ? toNum(uMatch[1]) : 0;
+            const discountSum = toNum(r[11]) < 0 ? Math.abs(toNum(r[11])) : 0;
+            grouped[storeKey].push({
+                id,
+                date,
+                dieselAmount,
+                ureaAmount,
+                subsidy: discountSum,
+                discount: 0,
+                note: String(r[13] || "").trim(),
+            });
+            count++;
+        } else if (catLabel === "정비" || catLabel === "정비/지출") {
+            const storeKey = `entries:${m}:maintenance`;
+            if (!grouped[storeKey]) grouped[storeKey] = [];
+            grouped[storeKey].push({
+                id,
+                date,
+                item: String(r[5] || "").trim(),
+                amount: toNum(r[10]) || toNum(r[12]),
+                note: String(r[13] || "").trim(),
+            });
+            count++;
+        }
+    }
+    for (const k of Object.keys(grouped)) {
+        localStorage.setItem(k, JSON.stringify(grouped[k]));
+    }
+    return { count, latestMonth, keys: Object.keys(grouped).length };
+}
 /* ---------- Home Screen (탭 선택 메인화면) ---------- */
 function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
     const fileInputRef = useRef(null);
@@ -1233,6 +1351,18 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                 setIoMsg(`선택한 파일(${filename || "백업"})이 비어 있어요.`);
                 return;
             }
+            const lowerName = String(filename || "").toLowerCase();
+            if (lowerName.endsWith(".csv") || clean.startsWith("구분,일자,")) {
+                const fnMonth = (String(filename || "").match(/(\d{4}-\d{2})/) || [])[1] || month;
+                const res = restoreCsvIntoStorage(clean, fnMonth);
+                if (onDataChange) onDataChange(res.latestMonth);
+                if (res.count > 0) {
+                    setIoMsg(`${filename ? filename + " · " : ""}엑셀(CSV) ${res.count}건 복원 완료!${res.latestMonth ? " (" + monthLabel(res.latestMonth) + " 이동)" : ""}`);
+                } else {
+                    setIoMsg(res.error || "엑셀(CSV)에서 복원할 운행 기록을 찾지 못했어요.");
+                }
+                return;
+            }
             const parsed = JSON.parse(clean);
             const data = parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
             if (!data || typeof data !== "object") {
@@ -1269,7 +1399,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
             const arr = JSON.parse(raw || "[]");
             if (!Array.isArray(arr) || arr.length === 0) {
                 setBackupList([]);
-                setIoMsg("이 폴더에 .json 백업 파일이 없어요.");
+                setIoMsg("이 폴더에 .json / .csv 백업 파일이 없어요.");
             } else {
                 setBackupList(arr);
                 setIoMsg(`백업 파일 ${arr.length}개를 찾았어요. 탭해서 불러오세요.`);
@@ -1403,7 +1533,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                 }, style: {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                } }, "\uBC31\uC5C5 \uD30C\uC77C \uBD88\uB7EC\uC624\uAE30 (.json)"),
+                } }, "백업 파일 불러오기 (.json / .csv)"),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all" } }, ioMsg))));
 }

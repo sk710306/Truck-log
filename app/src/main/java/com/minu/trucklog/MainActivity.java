@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
                                 String docId = c.getString(0);
                                 String name = c.getString(1);
                                 long mod = c.getLong(2);
-                                if (name != null && name.toLowerCase().endsWith(".json")) {
+                                if (name != null && (name.toLowerCase().endsWith(".json") || name.toLowerCase().endsWith(".csv"))) {
                                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                                     JSONObject obj = new JSONObject();
                                     obj.put("name", name);
@@ -345,8 +345,8 @@ public class MainActivity extends Activity {
                         MediaStore.Downloads.DATE_MODIFIED,
                         MediaStore.Downloads.RELATIVE_PATH
                     };
-                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
-                    String[] args = new String[]{ "%.json" };
+                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                    String[] args = new String[]{ "%.json", "%.csv" };
                     try (Cursor c = resolver.query(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         projection,
