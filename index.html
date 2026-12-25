@@ -312,7 +312,7 @@ const TABS = [
     { key: "gocheol", label: "고철", icon: Truck, color: "#8C6A3F", desc: "고철 운송 기록" },
     { key: "shredder", label: "슈레더", icon: Truck, color: "#5B4B8A", desc: "슈레더 운송 기록" },
     { key: "fuel", label: "연료", icon: Fuel, color: "var(--rust)", desc: "연료·요소수 지출" },
-    { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 및 지출 관리" },
+    { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 관리" },
     { key: "settlement", label: "결산", icon: Calculator, color: "var(--accent)", desc: "월별 결산 확인" },
 ];
 /* ---------- Field primitives ---------- */
@@ -850,7 +850,7 @@ function MaintenanceSection({ month, onDataChange }) {
     return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
         React.createElement("div", { style: { background: "var(--green)", borderRadius: 16, padding: "16px 18px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
             React.createElement("div", null,
-                React.createElement("div", { className: "tl-display", style: { fontSize: 20 } }, "\uC815\uBE44 \uBC0F \uC9C0\uCD9C"),
+                React.createElement("div", { className: "tl-display", style: { fontSize: 20 } }, "\uC815\uBE44"),
                 React.createElement("div", { style: { fontSize: 12, opacity: 0.85, marginTop: 2 } },
                     monthLabel(month),
                     " \u00B7 ",
@@ -867,10 +867,10 @@ function MaintenanceSection({ month, onDataChange }) {
                 padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer"
             } },
             React.createElement(Plus, { size: 18 }),
-            " \uC815\uBE44/\uC9C0\uCD9C \uAE30\uB85D \uCD94\uAC00")),
+            " \uC815\uBE44 \uAE30\uB85D \uCD94\uAC00")),
         open && (React.createElement("div", { className: "tl-rise", style: { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
-                React.createElement("span", { className: "tl-display", style: { fontSize: 15 } }, editingId ? "정비/지출 기록 수정" : "새 정비/지출 기록"),
+                React.createElement("span", { className: "tl-display", style: { fontSize: 15 } }, editingId ? "정비 기록 수정" : "새 정비 기록"),
                 React.createElement("button", { onClick: closeForm, style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)" } },
                     React.createElement(X, { size: 20 }))),
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
@@ -899,7 +899,7 @@ function MaintenanceSection({ month, onDataChange }) {
                     editingId ? "수정 완료" : "저장")))),
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             rows === null && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 20 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"),
-            rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC815\uBE44/\uC9C0\uCD9C \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
+            rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC815\uBE44 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
             rows && rows.map((r) => (React.createElement("div", { key: r.id, className: "tl-rise", style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--green)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" } },
                 React.createElement("div", null,
                     React.createElement("div", { style: { fontSize: 13, fontWeight: 700 } },
@@ -1168,7 +1168,7 @@ function buildMonthCsv(month, truckNumber) {
     const maints = safeRead(`entries:${month}:maintenance`, []);
     for (const r of maints) {
         lines.push([
-            "정비/지출", r.date || "", "", "", "", r.item || "",
+            "정비", r.date || "", "", "", "", r.item || "",
             "", "", "", "",
             r.amount || 0, 0, r.amount || 0, r.note || ""
         ].map(csvEscape).join(","));
