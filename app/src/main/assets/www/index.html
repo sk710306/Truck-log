@@ -525,10 +525,11 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                     won(totals.revenue),
                     "\uC6D0"),
                 React.createElement("div", { style: { fontSize: 11, opacity: 0.85 } }, "\uB9E4\uCD9C \uD569\uACC4"))),
-        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 } },
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
             React.createElement(StatChip, { label: "\uC6B4\uC784 \uD569\uACC4", value: `${won(totals.fare)}원` }),
             React.createElement(StatChip, { label: "\uBD80\uAC00\uC138 \uD569\uACC4", value: `${won(totals.vat)}원` }),
-            React.createElement(StatChip, { label: "\uCD1D\uB9E4\uCD9C\uC561", value: `${won(totals.revenue)}원` })),
+            React.createElement("div", { style: { gridColumn: "1 / -1" } },
+                React.createElement(StatChip, { label: "\uCD1D\uB9E4\uCD9C\uC561", value: `${won(totals.revenue)}원` }))),
         rows && rows.length > 0 && (React.createElement("button", { onClick: exportImage, disabled: exporting, style: {
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
                 background: "#fff", color: color, border: `1.5px solid ${color}`, borderRadius: 12,
@@ -1108,22 +1109,24 @@ function TotalRow({ label, value }) {
 }
 function RevenueRow({ label, t, onClick }) {
     return (React.createElement("div", { onClick: onClick, style: {
-            display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FAF8F2",
+            display: "flex", flexDirection: "column", gap: 4, background: "#FAF8F2",
             borderRadius: 8, padding: "8px 10px", cursor: onClick ? "pointer" : "default"
         } },
-        React.createElement("span", { style: { fontWeight: 700, fontFamily: "'Pretendard', 'Noto Sans KR',sans-serif", display: "flex", alignItems: "center", gap: 3 } },
-            label,
-            onClick && React.createElement(ChevronRight, { size: 14, style: { color: "var(--sub)" } })),
-        React.createElement("span", { style: { display: "flex", gap: 12 } },
-            React.createElement("span", null,
-                "\uC6B4\uC784 ",
-                won(t.fare)),
-            React.createElement("span", null,
-                "\uBD80\uAC00\uC138 ",
-                won(t.vat)),
-            React.createElement("span", { style: { fontWeight: 700 } },
-                "\uB9E4\uCD9C ",
-                won(t.revenue)))));
+        React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+            React.createElement("span", { style: { fontWeight: 700, fontFamily: "'Pretendard', 'Noto Sans KR',sans-serif", display: "flex", alignItems: "center", gap: 3 } },
+                label,
+                onClick && React.createElement(ChevronRight, { size: 14, style: { color: "var(--sub)" } })),
+            React.createElement("span", { style: { display: "flex", gap: 12, fontSize: 12.5, color: "var(--sub)" } },
+                React.createElement("span", null,
+                    "\uC6B4\uC784 ",
+                    won(t.fare)),
+                React.createElement("span", null,
+                    "\uBD80\uAC00\uC138 ",
+                    won(t.vat)))),
+        React.createElement("div", { style: { textAlign: "right", fontWeight: 700, fontSize: 13.5, color: "var(--ink)", borderTop: "1px dashed var(--line)", paddingTop: 4 } },
+            "\uB9E4\uCD9C ",
+            won(t.revenue),
+            "\uC6D0")));
 }
 /* ---------- Data Export / Import helpers ---------- */
 function exportFileHelper(content, filename, mimeType) {
