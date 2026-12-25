@@ -329,6 +329,7 @@ const TABS = [
     { key: "fuel", label: "연료", icon: Fuel, color: "var(--rust)", desc: "연료·요소수 지출" },
     { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 관리" },
     { key: "settlement", label: "결산", icon: Calculator, color: "var(--accent)", desc: "월별 결산 확인" },
+    { key: "settings", label: "설정", icon: makeIcon("\u2699\uFE0F"), color: "#5C6670", desc: "저장 · 백업 · 이미지" },
 ];
 /* ---------- Field primitives ---------- */
 function Field({ label, children, span }) {
@@ -1314,9 +1315,41 @@ function restoreCsvIntoStorage(clean, defaultMonth) {
     return { count, latestMonth, keys: Object.keys(grouped).length };
 }
 /* ---------- Home Screen (탭 선택 메인화면) ---------- */
-function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
+function HomeScreen({ truckNumber, month, onSelect }) {
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 18 } },
+        React.createElement("div", { style: { textAlign: "center", padding: "14px 0 4px" } },
+            React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "#F2760D", letterSpacing: 1 } }, monthLabel(month)),
+            React.createElement("div", { className: "tl-display", style: { fontSize: 22, color: "var(--ink)", marginTop: 4 } },
+                truckNumber || "…",
+                " \uCC28\uB7C9 \uC6B4\uD589 \uC77C\uBCF4"),
+            React.createElement("div", { style: { fontSize: 12.5, color: "#F2760D", marginTop: 6 } }, "\uBA54\uB274\uB97C \uC120\uD0DD\uD558\uC138\uC694")),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } }, TABS.map((t) => {
+            const Icon = t.icon;
+            const isFull = t.key === "settings";
+            return (React.createElement("button", { key: t.key, onClick: () => onSelect(t.key), style: {
+                    gridColumn: isFull ? "1 / -1" : undefined,
+                    background: "rgba(255,255,255,0.9)", border: "1.5px solid var(--line)", borderRadius: 18,
+                    padding: isFull ? "16px 18px" : "24px 12px",
+                    display: "flex", flexDirection: isFull ? "row" : "column", alignItems: "center",
+                    justifyContent: isFull ? "center" : undefined, gap: isFull ? 12 : 10,
+                    cursor: "pointer",
+                } },
+                React.createElement("div", { style: {
+                        width: isFull ? 42 : 54, height: isFull ? 42 : 54, borderRadius: "50%", background: t.color,
+                        display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0
+                    } },
+                    React.createElement(Icon, { size: isFull ? 20 : 24 })),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", alignItems: isFull ? "flex-start" : "center", gap: 2 } },
+                    React.createElement("span", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, t.label),
+                    React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", textAlign: isFull ? "left" : "center" } }, t.desc))));
+        }))));
+}
+/* ---------- Settings Screen (설정 · 저장) ---------- */
+function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
+    const [preview, setPreview] = useState(null);
+    const [imgBusy, setImgBusy] = useState("");
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup && typeof window.AndroidBackup.getBackupFolderLabel === "function") {
@@ -1408,12 +1441,12 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
             setIoMsg("백업 목록을 불러오지 못했어요.");
         }
     }
-    function handleRestoreFromNative(uri) {
+    function handleRestoreFromNative(uri, name) {
         if (!hasNativeBackup || typeof window.AndroidBackup.readBackupFile !== "function") return;
         try {
             const res = String(window.AndroidBackup.readBackupFile(uri) || "");
             if (res.startsWith("OK:")) {
-                restoreJsonText(res.slice(3));
+                restoreJsonText(res.slice(3), name || "");
                 setBackupList(null);
             } else {
                 setIoMsg("파일을 읽지 못했어요: " + res.replace(/^ERR:/, ""));
@@ -1469,30 +1502,84 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
         };
         reader.readAsText(file, "utf-8");
     }
-    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 18 } },
-        React.createElement("div", { style: { textAlign: "center", padding: "14px 0 4px" } },
-            React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "#F2760D", letterSpacing: 1 } }, monthLabel(month)),
-            React.createElement("div", { className: "tl-display", style: { fontSize: 22, color: "var(--ink)", marginTop: 4 } },
-                truckNumber || "…",
-                " \uCC28\uB7C9 \uC6B4\uD589 \uC77C\uBCF4"),
-            React.createElement("div", { style: { fontSize: 12.5, color: "#F2760D", marginTop: 6 } }, "\uBA54\uB274\uB97C \uC120\uD0DD\uD558\uC138\uC694")),
-        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } }, TABS.map((t) => {
-            const Icon = t.icon;
-            return (React.createElement("button", { key: t.key, onClick: () => onSelect(t.key), style: {
-                    background: "rgba(255,255,255,0.9)", border: "1.5px solid var(--line)", borderRadius: 18,
-                    padding: "24px 12px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
-                    cursor: "pointer",
-                } },
-                React.createElement("div", { style: {
-                        width: 54, height: 54, borderRadius: "50%", background: t.color,
-                        display: "flex", alignItems: "center", justifyContent: "center", color: "#fff"
-                    } },
-                    React.createElement(Icon, { size: 24 })),
-                React.createElement("span", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, t.label),
-                React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", textAlign: "center" } }, t.desc)));
-        })),
-        React.createElement("div", { style: { background: "rgba(255,255,255,0.92)", border: "1.5px solid var(--line)", borderRadius: 16, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 } },
-            React.createElement("div", { className: "tl-display", style: { fontSize: 13.5, color: "var(--ink)" } }, "\uB370\uC774\uD130 \uBC31\uC5C5 \u00B7 \uD30C\uC77C \uC800\uC7A5"),
+    async function handleSaveSheetImage(cat) {
+        setImgBusy(cat.key);
+        try {
+            const rows = await storageGet(`entries:${month}:${cat.key}`, []);
+            if (!rows || rows.length === 0) {
+                setIoMsg(`${monthLabel(month)} ${cat.label} 기록이 없어요.`);
+                setImgBusy("");
+                return;
+            }
+            let cols;
+            if (cat.key === "hwanbong") {
+                cols = [
+                    { label: "순서", width: 46, get: (r, i) => i + 1, align: "center" },
+                    { label: "일자", width: 92, get: (r) => r.date, align: "center" },
+                    { label: "출발지", width: 100, get: (r) => r.from },
+                    { label: "도착지", width: 100, get: (r) => r.to },
+                    { label: "업체명", width: 110, get: (r) => r.client },
+                    { label: "중량", width: 80, get: (r) => won(r.weight) },
+                    { label: "비고", width: 150, get: (r) => r.note, align: "left" },
+                ];
+            } else if (cat.key === "gocheol" || cat.key === "shredder") {
+                cols = [
+                    { label: "순서", width: 46, get: (r, i) => i + 1, align: "center" },
+                    { label: "일자", width: 92, get: (r) => r.date, align: "center" },
+                    { label: "출발지", width: 96, get: (r) => r.from },
+                    { label: "도착지", width: 96, get: (r) => r.to },
+                    { label: "업체명", width: 106, get: (r) => r.client },
+                    { label: "품목", width: 80, get: (r) => r.item },
+                    { label: "감량", width: 70, get: (r) => won(r.lossWeight) },
+                    { label: "납품중량", width: 86, get: (r) => won(r.deliverWeight) },
+                    { label: "상차중량", width: 86, get: (r) => won(r.loadWeight) },
+                    { label: "비고", width: 130, get: (r) => r.note, align: "left" },
+                ];
+            } else if (cat.key === "fuel") {
+                cols = [
+                    { label: "순서", width: 46, get: (r, i) => i + 1, align: "center" },
+                    { label: "일자", width: 92, get: (r) => r.date, align: "center" },
+                    { label: "경유", width: 90, get: (r) => won(r.dieselAmount) },
+                    { label: "요소수", width: 80, get: (r) => won(r.ureaAmount) },
+                    { label: "보조금", width: 80, get: (r) => won(r.subsidy) },
+                    { label: "할인", width: 80, get: (r) => won(r.discount) },
+                    { label: "실결제", width: 96, get: (r) => won((r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0)) },
+                    { label: "비고", width: 140, get: (r) => r.note, align: "left" },
+                ];
+            } else {
+                cols = [
+                    { label: "순서", width: 46, get: (r, i) => i + 1, align: "center" },
+                    { label: "일자", width: 92, get: (r) => r.date, align: "center" },
+                    { label: "정비 내역", width: 220, get: (r) => r.item, align: "left" },
+                    { label: "금액", width: 100, get: (r) => won(r.amount) },
+                    { label: "비고", width: 160, get: (r) => r.note, align: "left" },
+                ];
+            }
+            const { blob, dataUrl } = await renderTableToBlob({
+                title: `${truckNumber || "5860"} 차량 · ${cat.label} 운행 일보`,
+                subtitle: monthLabel(month),
+                headerColor: cat.color,
+                cols,
+                rows,
+                footerNote: `총 ${rows.length}건 · ${truckNumber || "5860"} 차량 운행 일보`,
+            });
+            setPreview({ url: dataUrl, blob, filename: `작업일지_${cat.label}_${month}_${truckNumber || "5860"}.jpg` });
+        } catch (e) {
+            setIoMsg(`${cat.label} 이미지 생성에 실패했어요.`);
+        } finally {
+            setImgBusy("");
+        }
+    }
+    const imgSheets = [
+        { key: "hwanbong", label: "환봉", color: "var(--steel)" },
+        { key: "gocheol", label: "고철", color: "#8C6A3F" },
+        { key: "shredder", label: "슈레더", color: "#5B4B8A" },
+        { key: "fuel", label: "연료", color: "var(--rust)" },
+        { key: "maintenance", label: "정비", color: "var(--green)" },
+    ];
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14 } },
+        React.createElement("div", { style: { background: "rgba(255,255,255,0.95)", border: "1.5px solid var(--line)", borderRadius: 16, padding: "14px", display: "flex", flexDirection: "column", gap: 10 } },
+            React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "var(--ink)" } }, "저장"),
             hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "저장 경로: ",
@@ -1500,27 +1587,28 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
-                            padding: "7px 8px", fontSize: 11.5, fontWeight: 700, cursor: "pointer"
+                            padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "백업 폴더 지정"),
                     backupFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearBackupFolder(), style: {
                             background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
-                            padding: "7px 10px", fontSize: 11.5, fontWeight: 700, cursor: "pointer"
+                            padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "기본 경로"))),
+            React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "데이터 백업 · 복원"),
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
                 React.createElement("button", { onClick: handleExportCsv, style: {
                         background: "#2C7A54", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    } }, "\uC5D1\uC140(CSV) \uC800\uC7A5"),
+                    } }, "엑셀(CSV) 저장"),
                 React.createElement("button", { onClick: handleExportJson, style: {
                         background: "#3E5C76", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    } }, "\uBC31\uC5C5 \uC800\uC7A5 (.json)")),
+                    } }, "백업 저장 (.json)")),
             hasNativeBackup && React.createElement("button", { onClick: handleOpenBackupList, style: {
                     background: "#EEF4F9", color: "#2D475E", border: "1.5px solid #C5D5E4", borderRadius: 10,
-                    padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+                    padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "지정 폴더 백업 목록 불러오기"),
             backupList && backupList.length > 0 && React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4, maxHeight: 160, overflowY: "auto", background: "#fff", border: "1px solid var(--line)", borderRadius: 10, padding: 6 } },
-                backupList.map((f) => React.createElement("button", { key: f.uri, onClick: () => handleRestoreFromNative(f.uri), style: {
+                backupList.map((f) => React.createElement("button", { key: f.uri, onClick: () => handleRestoreFromNative(f.uri, f.name), style: {
                         textAlign: "left", background: "#FCFBF8", border: "1px solid var(--line)", borderRadius: 8,
                         padding: "8px 10px", fontSize: 12, color: "var(--ink)", cursor: "pointer", wordBreak: "break-all"
                     } }, f.name))),
@@ -1532,10 +1620,19 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                     }
                 }, style: {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
-                    padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+                    padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.json / .csv)"),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
-            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all" } }, ioMsg))));
+            React.createElement("div", { style: { borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 } },
+                React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)" } }, `이미지 저장 (${monthLabel(month)})`),
+                React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 7 } },
+                    imgSheets.map((cat) => React.createElement("button", { key: cat.key, disabled: imgBusy === cat.key, onClick: () => handleSaveSheetImage(cat), style: {
+                            background: cat.color, color: "#fff", border: "none", borderRadius: 10,
+                            padding: "10px 6px", fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                            opacity: imgBusy === cat.key ? 0.6 : 1
+                        } }, imgBusy === cat.key ? "생성 중…" : `${cat.label} 이미지`)))),
+            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
+        preview && React.createElement(ImagePreviewModal, { url: preview.url, blob: preview.blob, filename: preview.filename, onClose: () => setPreview(null) })));
 }
 /* ---------- Root App ---------- */
 function TruckLogApp() {
@@ -1713,7 +1810,8 @@ function TruckLogApp() {
                     React.createElement(ChevronRight, { size: 18 })))),
         React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
             React.createElement("div", { key: tab, className: direction >= 0 ? "tl-slide-fwd" : "tl-slide-back" },
-                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab, onDataChange: (targetMonth) => { if (targetMonth && targetMonth !== month) setMonth(targetMonth); refreshTotals(); storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v)); } }),
+                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab }),
+                tab === "settings" && React.createElement(SettingsSection, { truckNumber: truckNumber, month: month, onDataChange: (targetMonth) => { if (targetMonth && targetMonth !== month) setMonth(targetMonth); refreshTotals(); storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v)); } }),
                 tab === "hwanbong" && React.createElement(TransportSection, { catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "gocheol" && React.createElement(TransportSection, { catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "shredder" && React.createElement(TransportSection, { catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
@@ -1723,7 +1821,7 @@ function TruckLogApp() {
                 tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"))),
         tab !== "home" && (React.createElement("div", { style: {
                 position: "sticky", bottom: 0, background: "#fff", borderTop: "1.5px solid var(--line)",
-                display: "grid", gridTemplateColumns: "repeat(6, 1fr)", padding: "6px 2px 8px", zIndex: 10
+                display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "6px 2px 8px", zIndex: 10
             } }, TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
