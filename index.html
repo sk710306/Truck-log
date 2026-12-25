@@ -91,12 +91,27 @@ function uid() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 /* 탭 이동 시 재생할 효과음 (업로드된 책 넘기는 소리 사용) */
+let _tabSwitchAudio = null;
+function getTabSwitchAudio() {
+    if (!_tabSwitchAudio) {
+        try {
+            _tabSwitchAudio = new Audio(TAB_SWITCH_SOUND);
+            _tabSwitchAudio.preload = "auto";
+            _tabSwitchAudio.load();
+        }
+        catch (e) { _tabSwitchAudio = null; }
+    }
+    return _tabSwitchAudio;
+}
 function playTabSwitchSound(direction) {
     try {
-        const audio = new Audio(TAB_SWITCH_SOUND);
-        audio.volume = 0.6;
+        const base = getTabSwitchAudio();
+        const audio = base ? base : new Audio(TAB_SWITCH_SOUND);
+        try { audio.pause(); } catch (e) { }
+        try { audio.currentTime = 0; } catch (e) { }
+        audio.volume = 0.85;
         // 방향에 따라 살짝 다른 음높이로 재생해서 다음/이전 구분이 느껴지도록
-        audio.playbackRate = direction >= 0 ? 1.08 : 0.92;
+        audio.playbackRate = direction >= 0 ? 1.06 : 0.94;
         audio.play().catch(() => { });
     }
     catch (e) { /* 오디오 재생 실패는 무시 (기능에 영향 없음) */ }
@@ -1319,8 +1334,12 @@ function TruckLogApp() {
     const openAudioRef = useRef(null);
     const [audioPlaying, setAudioPlaying] = useState(false);
     useEffect(() => {
+        getTabSwitchAudio();
         const audio = new Audio(APP_OPEN_AUDIO);
+        audio.preload = "auto";
+        audio.volume = 0.9;
         audio.loop = false;
+        audio.load();
         openAudioRef.current = audio;
         const markStopped = () => setAudioPlaying(false);
         audio.addEventListener("ended", markStopped);
