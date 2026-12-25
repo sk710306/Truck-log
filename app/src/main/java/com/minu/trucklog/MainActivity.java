@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
     private static final int TREE_CHOOSER_REQ = 1002;
+    private static final int DIRECT_RESTORE_REQ = 1003;
     private static final String SUB_FOLDER = "운송/작업일지백업";
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
@@ -171,6 +172,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String getDisplayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{ android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.isEmpty()) return n;
+            }
+        } catch (Exception ignored) { }
+        String seg = uri.getLastPathSegment();
+        return seg != null ? seg : "backup.json";
+    }
+
+    private void notifyDirectRestore(final String status, final String filename, final String content) {
+        runOnUiThread(() -> {
+            String js = "window.__onNativeBackupFileRead && window.__onNativeBackupFileRead("
+                + JSONObject.quote(status != null ? status : "ERR") + ","
+                + JSONObject.quote(filename != null ? filename : "") + ","
+                + JSONObject.quote(content != null ? content : "")
+                + ");";
+            webView.evaluateJavascript(js, null);
+        });
+    }
+
     private void notifyFolderChanged(final String label) {
         runOnUiThread(() -> {
             String escaped = JSONObject.quote(label != null ? label : "");
@@ -217,6 +240,19 @@ public class MainActivity extends Activity {
                     .putString(KEY_TREE_LABEL, label)
                     .apply();
                 notifyFolderChanged(label);
+            }
+            return;
+        }
+        if (requestCode == DIRECT_RESTORE_REQ) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri fileUri = data.getData();
+                String name = getDisplayName(fileUri);
+                try {
+                    String text = readUriUtf8(fileUri);
+                    notifyDirectRestore("OK", name, text);
+                } catch (Exception e) {
+                    notifyDirectRestore("ERR", name, e.getMessage() != null ? e.getMessage() : "read_failed");
+                }
             }
             return;
         }
@@ -335,6 +371,31 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void openBackupFilePicker() {
+            runOnUiThread(() -> {
+                Uri initialUri = getSavedTreeDocumentUri();
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+                    }
+                    startActivityForResult(intent, DIRECT_RESTORE_REQ);
+                } catch (Exception e1) {
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("*/*");
+                        startActivityForResult(Intent.createChooser(fallback, "백업 파일 선택"), DIRECT_RESTORE_REQ);
+                    } catch (Exception e2) {
+                        notifyDirectRestore("ERR", "", "picker_failed: " + e2.getMessage());
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

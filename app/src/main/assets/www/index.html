@@ -1214,27 +1214,52 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
             setBackupList(null);
             setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : "기본 저장 폴더(Download/운송/작업일지백업)로 되돌렸어요.");
         };
+        window.__onNativeBackupFileRead = (status, filename, content) => {
+            if (status === "OK") {
+                restoreJsonText(content, filename);
+            } else {
+                setIoMsg(`파일 읽기 실패(${filename || "선택 파일"}): ${content || "오류"}`);
+            }
+        };
         return () => {
             if (window.__onBackupFolderPicked) delete window.__onBackupFolderPicked;
+            if (window.__onNativeBackupFileRead) delete window.__onNativeBackupFileRead;
         };
     }, [hasNativeBackup]);
-    function restoreJsonText(rawText) {
+    function restoreJsonText(rawText, filename) {
         try {
-            const clean = String(rawText || "{}").replace(/^\uFEFF/, "").trim();
+            const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
+            if (!clean) {
+                setIoMsg(`선택한 파일(${filename || "백업"})이 비어 있어요.`);
+                return;
+            }
             const parsed = JSON.parse(clean);
-            const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+            const data = parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+            if (!data || typeof data !== "object") {
+                setIoMsg("백업 파일(.json) 안의 데이터 형식이 올바르지 않아요.");
+                return;
+            }
             let count = 0;
+            let latestMonth = null;
             for (const k of Object.keys(data)) {
                 if (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:")) {
-                    localStorage.setItem(k, typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]));
+                    const val = typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]);
+                    localStorage.setItem(k, val);
                     count++;
+                    const m = k.match(/^(?:entries|settlement):(\d{4}-\d{2})/);
+                    if (m && (!latestMonth || m[1] > latestMonth)) latestMonth = m[1];
                 }
             }
-            if (onDataChange) onDataChange();
-            setIoMsg(count > 0 ? `${count}개 항목을 복원하고 새로고침했어요.` : "복원할 운행 기록을 찾지 못했어요.");
+            if (onDataChange) onDataChange(latestMonth);
+            if (count > 0) {
+                setIoMsg(`${filename ? filename + " · " : ""}${count}개 항목 복원 완료!${latestMonth ? " (" + monthLabel(latestMonth) + " 이동)" : ""}`);
+            } else {
+                const sampleKeys = Object.keys(data).slice(0, 4).join(", ") || "없음";
+                setIoMsg(`복원할 운행 기록을 찾지 못했어요. (파일 내 키: ${sampleKeys})`);
+            }
         }
         catch (err) {
-            setIoMsg("백업 파일(.json) 형식이 올바르지 않아요.");
+            setIoMsg(`백업 파일 오류: ${(err && err.message) ? err.message : "JSON 형식 오류"}`);
         }
     }
     function handleOpenBackupList() {
@@ -1309,7 +1334,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
             e.target.value = "";
         };
         reader.onload = () => {
-            restoreJsonText(reader.result);
+            restoreJsonText(reader.result, file.name);
             e.target.value = "";
         };
         reader.readAsText(file, "utf-8");
@@ -1317,7 +1342,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
     return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 18 } },
         React.createElement("div", { style: { textAlign: "center", padding: "14px 0 4px" } },
             React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "#F2760D", letterSpacing: 1 } }, monthLabel(month)),
-            React.createElement("div", { className: "tl-display", style: { fontSize: 26, color: "var(--ink)", marginTop: 4 } },
+            React.createElement("div", { className: "tl-display", style: { fontSize: 22, color: "var(--ink)", marginTop: 4 } },
                 truckNumber || "…",
                 " \uCC28\uB7C9 \uC6B4\uD589 \uC77C\uBCF4"),
             React.createElement("div", { style: { fontSize: 12.5, color: "#F2760D", marginTop: 6 } }, "\uBA54\uB274\uB97C \uC120\uD0DD\uD558\uC138\uC694")),
@@ -1369,7 +1394,13 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                         textAlign: "left", background: "#FCFBF8", border: "1px solid var(--line)", borderRadius: 8,
                         padding: "8px 10px", fontSize: 12, color: "var(--ink)", cursor: "pointer", wordBreak: "break-all"
                     } }, f.name))),
-            React.createElement("button", { onClick: () => fileInputRef.current && fileInputRef.current.click(), style: {
+            React.createElement("button", { onClick: () => {
+                    if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
+                        window.AndroidBackup.openBackupFilePicker();
+                    } else if (fileInputRef.current) {
+                        fileInputRef.current.click();
+                    }
+                }, style: {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "\uBC31\uC5C5 \uD30C\uC77C \uBD88\uB7EC\uC624\uAE30 (.json)"),
@@ -1526,7 +1557,7 @@ function TruckLogApp() {
                 !editingTruck && (React.createElement("button", { onClick: startEditTruck, style: {
                         display: "flex", alignItems: "baseline", gap: 6, background: "none", border: "none", cursor: "pointer", padding: 0
                     } },
-                    React.createElement("span", { className: "tl-display", style: { fontSize: 22, color: "var(--accent)" } }, truckNumber || "…"),
+                    React.createElement("span", { className: "tl-display", style: { fontSize: 18, color: "var(--accent)" } }, truckNumber || "…"),
                     React.createElement("span", { className: "tl-display", style: { fontSize: 15, color: "#fff" } }, "\uCC28\uB7C9 \uC6B4\uD589 \uC77C\uBCF4"),
                     React.createElement(Pencil, { size: 13, style: { color: "rgba(255,255,255,.5)", marginLeft: 2 } }))),
                 editingTruck && (React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1 } },
@@ -1552,7 +1583,7 @@ function TruckLogApp() {
                     React.createElement(ChevronRight, { size: 18 })))),
         React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
             React.createElement("div", { key: tab, className: direction >= 0 ? "tl-slide-fwd" : "tl-slide-back" },
-                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab, onDataChange: () => { refreshTotals(); storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v)); } }),
+                tab === "home" && React.createElement(HomeScreen, { truckNumber: truckNumber, month: month, onSelect: goToTab, onDataChange: (targetMonth) => { if (targetMonth && targetMonth !== month) setMonth(targetMonth); refreshTotals(); storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v)); } }),
                 tab === "hwanbong" && React.createElement(TransportSection, { catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "gocheol" && React.createElement(TransportSection, { catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
                 tab === "shredder" && React.createElement(TransportSection, { catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals }),
