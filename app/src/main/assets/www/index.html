@@ -543,7 +543,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
             " \uC6B4\uD589 \uAE30\uB85D \uCD94\uAC00")),
         open && (() => {
             const formCard = React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: editingId
-                    ? { width: "100%", maxWidth: 440, maxHeight: "90vh", overflowY: "auto", background: "#fff", border: `2px solid ${color}`, borderRadius: 16, padding: 16, boxShadow: "0 18px 42px rgba(0,0,0,0.28)" }
+                    ? { width: "100%", maxWidth: 440, maxHeight: "calc(100dvh - 32px)", overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", touchAction: "pan-y", margin: "auto 0", background: "#fff", border: `2px solid ${color}`, borderRadius: 16, padding: "16px 16px 24px", boxShadow: "0 18px 42px rgba(0,0,0,0.28)" }
                     : { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
                     React.createElement("span", { className: "tl-display", style: { fontSize: 15 } }, editingId ? "운행 기록 수정" : "새 운행 기록"),
@@ -587,7 +587,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                     " ",
                     editingId ? "수정 완료" : "저장")));
             return editingId
-                ? React.createElement("div", { onClick: closeForm, style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.52)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } }, formCard)
+                ? React.createElement("div", { onClick: closeForm, style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.52)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", padding: "16px 16px 40px" } }, formCard)
                 : formCard;
         })(),
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
