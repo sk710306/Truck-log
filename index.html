@@ -1624,7 +1624,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                 } }, "백업 파일 불러오기 (.json / .csv)"),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             React.createElement("div", { style: { borderTop: "1px solid var(--line)", marginTop: 4, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 } },
-                React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)" } }, `이미지 저장 (${monthLabel(month)})`),
+                React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)" } }, hasNativeBackup ? `이미지 저장 (${monthLabel(month)} · Download/운송/이미지)` : `이미지 저장 (${monthLabel(month)})`),
                 React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 7 } },
                     imgSheets.map((cat) => React.createElement("button", { key: cat.key, disabled: imgBusy === cat.key, onClick: () => handleSaveSheetImage(cat), style: {
                             background: cat.color, color: "#fff", border: "none", borderRadius: 10,

@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     private static final int TREE_CHOOSER_REQ = 1002;
     private static final int DIRECT_RESTORE_REQ = 1003;
     private static final String SUB_FOLDER = "운송/작업일지백업";
+    private static final String IMAGE_SUB_FOLDER = "운송/이미지";
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
     private static final String KEY_TREE_LABEL = "backup_tree_label";
@@ -455,27 +456,22 @@ public class MainActivity extends Activity {
                     b64 = b64.substring(comma + 1);
                 }
                 byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-                Uri treeUri = getSavedTreeUri();
-                if (treeUri != null) {
-                    String treeRes = writeBytesToTree(treeUri, filename, "image/jpeg", bytes);
-                    if (treeRes != null) return treeRes;
-                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
-                    values.put(MediaStore.Images.Media.DISPLAY_NAME, filename);
-                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + SUB_FOLDER);
-                    Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "image/jpeg");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + IMAGE_SUB_FOLDER);
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
                         if (out == null) return "ERR:open_failed";
                         out.write(bytes);
                         out.flush();
                     }
-                    return "OK:Pictures/" + SUB_FOLDER + "/" + filename;
+                    return "OK:Download/" + IMAGE_SUB_FOLDER + "/" + filename;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), SUB_FOLDER);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), IMAGE_SUB_FOLDER);
                     if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
                     File f = new File(dir, filename);
                     try (FileOutputStream out = new FileOutputStream(f)) {
