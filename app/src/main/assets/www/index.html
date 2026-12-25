@@ -1199,6 +1199,74 @@ function buildMonthCsv(month, truckNumber) {
 function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
+    const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
+    const [backupFolder, setBackupFolder] = useState(() => {
+        if (hasNativeBackup && typeof window.AndroidBackup.getBackupFolderLabel === "function") {
+            try { return window.AndroidBackup.getBackupFolderLabel() || ""; } catch (e) { return ""; }
+        }
+        return "";
+    });
+    const [backupList, setBackupList] = useState(null);
+    useEffect(() => {
+        if (!hasNativeBackup) return;
+        window.__onBackupFolderPicked = (label) => {
+            setBackupFolder(label || "");
+            setBackupList(null);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : "기본 저장 폴더(Download/운송/작업일지백업)로 되돌렸어요.");
+        };
+        return () => {
+            if (window.__onBackupFolderPicked) delete window.__onBackupFolderPicked;
+        };
+    }, [hasNativeBackup]);
+    function restoreJsonText(rawText) {
+        try {
+            const clean = String(rawText || "{}").replace(/^\uFEFF/, "").trim();
+            const parsed = JSON.parse(clean);
+            const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+            let count = 0;
+            for (const k of Object.keys(data)) {
+                if (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:")) {
+                    localStorage.setItem(k, typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]));
+                    count++;
+                }
+            }
+            if (onDataChange) onDataChange();
+            setIoMsg(count > 0 ? `${count}개 항목을 복원하고 새로고침했어요.` : "복원할 운행 기록을 찾지 못했어요.");
+        }
+        catch (err) {
+            setIoMsg("백업 파일(.json) 형식이 올바르지 않아요.");
+        }
+    }
+    function handleOpenBackupList() {
+        if (!hasNativeBackup || typeof window.AndroidBackup.listBackupFiles !== "function") return;
+        try {
+            const raw = window.AndroidBackup.listBackupFiles();
+            const arr = JSON.parse(raw || "[]");
+            if (!Array.isArray(arr) || arr.length === 0) {
+                setBackupList([]);
+                setIoMsg("이 폴더에 .json 백업 파일이 없어요.");
+            } else {
+                setBackupList(arr);
+                setIoMsg(`백업 파일 ${arr.length}개를 찾았어요. 탭해서 불러오세요.`);
+            }
+        } catch (e) {
+            setIoMsg("백업 목록을 불러오지 못했어요.");
+        }
+    }
+    function handleRestoreFromNative(uri) {
+        if (!hasNativeBackup || typeof window.AndroidBackup.readBackupFile !== "function") return;
+        try {
+            const res = String(window.AndroidBackup.readBackupFile(uri) || "");
+            if (res.startsWith("OK:")) {
+                restoreJsonText(res.slice(3));
+                setBackupList(null);
+            } else {
+                setIoMsg("파일을 읽지 못했어요: " + res.replace(/^ERR:/, ""));
+            }
+        } catch (e) {
+            setIoMsg("파일을 읽는 중 오류가 발생했어요.");
+        }
+    }
     async function handleExportJson() {
         try {
             const dump = {};
@@ -1241,23 +1309,7 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
             e.target.value = "";
         };
         reader.onload = () => {
-            try {
-                const rawText = String(reader.result || "{}").replace(/^\uFEFF/, "").trim();
-                const parsed = JSON.parse(rawText);
-                const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
-                let count = 0;
-                for (const k of Object.keys(data)) {
-                    if (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:")) {
-                        localStorage.setItem(k, typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]));
-                        count++;
-                    }
-                }
-                if (onDataChange) onDataChange();
-                setIoMsg(count > 0 ? `${count}개 항목을 복원하고 새로고침했어요.` : "복원할 운행 기록을 찾지 못했어요.");
-            }
-            catch (err) {
-                setIoMsg("백업 파일(.json) 형식이 올바르지 않아요.");
-            }
+            restoreJsonText(reader.result);
             e.target.value = "";
         };
         reader.readAsText(file, "utf-8");
@@ -1286,6 +1338,19 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
         })),
         React.createElement("div", { style: { background: "rgba(255,255,255,0.92)", border: "1.5px solid var(--line)", borderRadius: 16, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 } },
             React.createElement("div", { className: "tl-display", style: { fontSize: 13.5, color: "var(--ink)" } }, "\uB370\uC774\uD130 \uBC31\uC5C5 \u00B7 \uD30C\uC77C \uC800\uC7A5"),
+            hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
+                React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
+                    "저장 경로: ",
+                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || "Download/운송/작업일지백업 (기본)")),
+                React.createElement("div", { style: { display: "flex", gap: 6 } },
+                    React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
+                            flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
+                            padding: "7px 8px", fontSize: 11.5, fontWeight: 700, cursor: "pointer"
+                        } }, "백업 폴더 지정"),
+                    backupFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearBackupFolder(), style: {
+                            background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
+                            padding: "7px 10px", fontSize: 11.5, fontWeight: 700, cursor: "pointer"
+                        } }, "기본 경로"))),
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
                 React.createElement("button", { onClick: handleExportCsv, style: {
                         background: "#2C7A54", color: "#fff", border: "none", borderRadius: 10,
@@ -1295,12 +1360,21 @@ function HomeScreen({ truckNumber, month, onSelect, onDataChange }) {
                         background: "#3E5C76", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                     } }, "\uBC31\uC5C5 \uC800\uC7A5 (.json)")),
+            hasNativeBackup && React.createElement("button", { onClick: handleOpenBackupList, style: {
+                    background: "#EEF4F9", color: "#2D475E", border: "1.5px solid #C5D5E4", borderRadius: 10,
+                    padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+                } }, "지정 폴더 백업 목록 불러오기"),
+            backupList && backupList.length > 0 && React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4, maxHeight: 160, overflowY: "auto", background: "#fff", border: "1px solid var(--line)", borderRadius: 10, padding: 6 } },
+                backupList.map((f) => React.createElement("button", { key: f.uri, onClick: () => handleRestoreFromNative(f.uri), style: {
+                        textAlign: "left", background: "#FCFBF8", border: "1px solid var(--line)", borderRadius: 8,
+                        padding: "8px 10px", fontSize: 12, color: "var(--ink)", cursor: "pointer", wordBreak: "break-all"
+                    } }, f.name))),
             React.createElement("button", { onClick: () => fileInputRef.current && fileInputRef.current.click(), style: {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "9px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "\uBC31\uC5C5 \uD30C\uC77C \uBD88\uB7EC\uC624\uAE30 (.json)"),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
-            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600 } }, ioMsg))));
+            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all" } }, ioMsg))));
 }
 /* ---------- Root App ---------- */
 function TruckLogApp() {

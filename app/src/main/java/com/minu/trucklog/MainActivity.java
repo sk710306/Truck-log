@@ -4,10 +4,13 @@ import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -17,14 +20,23 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
+    private static final int TREE_CHOOSER_REQ = 1002;
     private static final String SUB_FOLDER = "운송/작업일지백업";
+    private static final String PREFS_NAME = "trucklog_prefs";
+    private static final String KEY_TREE_URI = "backup_tree_uri";
+    private static final String KEY_TREE_LABEL = "backup_tree_label";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -52,10 +64,14 @@ public class MainActivity extends Activity {
                     filePathCallback.onReceiveValue(null);
                 }
                 filePathCallback = callback;
+                Uri initialUri = getSavedTreeDocumentUri();
                 try {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+                    }
                     startActivityForResult(intent, FILE_CHOOSER_REQ);
                     return true;
                 } catch (Exception e1) {
@@ -78,6 +94,93 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
+    private SharedPreferences getPrefs() {
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+    }
+
+    private Uri getSavedTreeUri() {
+        String s = getPrefs().getString(KEY_TREE_URI, null);
+        if (s == null || s.isEmpty()) return null;
+        try {
+            return Uri.parse(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Uri getSavedTreeDocumentUri() {
+        Uri treeUri = getSavedTreeUri();
+        if (treeUri == null) return null;
+        try {
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String formatTreeLabel(Uri treeUri) {
+        try {
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            if (docId != null && docId.contains(":")) {
+                String[] parts = docId.split(":", 2);
+                String vol = "primary".equalsIgnoreCase(parts[0]) ? "내장저장소" : parts[0];
+                String path = parts[1];
+                return path.isEmpty() ? vol : vol + "/" + path;
+            }
+            return docId != null ? docId : treeUri.toString();
+        } catch (Exception e) {
+            return treeUri.toString();
+        }
+    }
+
+    private String writeBytesToTree(Uri treeUri, String filename, String mimeType, byte[] bytes) {
+        try {
+            ContentResolver resolver = getContentResolver();
+            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId);
+            Uri created = DocumentsContract.createDocument(
+                resolver,
+                parentDocUri,
+                mimeType != null ? mimeType : "application/octet-stream",
+                filename
+            );
+            if (created == null) return null;
+            try (OutputStream out = resolver.openOutputStream(created)) {
+                if (out == null) return null;
+                out.write(bytes);
+                out.flush();
+            }
+            String label = getPrefs().getString(KEY_TREE_LABEL, "");
+            return "OK:" + (label.isEmpty() ? filename : label + "/" + filename);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String readUriUtf8(Uri uri) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            if (in == null) throw new Exception("open_failed");
+            byte[] buf = new byte[4096];
+            int len;
+            while ((len = in.read(buf)) != -1) {
+                bos.write(buf, 0, len);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void notifyFolderChanged(final String label) {
+        runOnUiThread(() -> {
+            String escaped = JSONObject.quote(label != null ? label : "");
+            webView.evaluateJavascript(
+                "window.__onBackupFolderPicked && window.__onBackupFolderPicked(" + escaped + ");",
+                null
+            );
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
@@ -97,6 +200,26 @@ public class MainActivity extends Activity {
             filePathCallback = null;
             return;
         }
+        if (requestCode == TREE_CHOOSER_REQ) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri treeUri = data.getData();
+                final int flags = data.getFlags()
+                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                        treeUri,
+                        flags != 0 ? flags : (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    );
+                } catch (Exception ignored) { }
+                String label = formatTreeLabel(treeUri);
+                getPrefs().edit()
+                    .putString(KEY_TREE_URI, treeUri.toString())
+                    .putString(KEY_TREE_LABEL, label)
+                    .apply();
+                notifyFolderChanged(label);
+            }
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
     }
 
@@ -111,9 +234,128 @@ public class MainActivity extends Activity {
 
     public class BackupBridge {
         @JavascriptInterface
+        public String getBackupFolderLabel() {
+            return getPrefs().getString(KEY_TREE_LABEL, "");
+        }
+
+        @JavascriptInterface
+        public void pickBackupFolder() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    );
+                    Uri initialUri = getSavedTreeDocumentUri();
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+                    }
+                    startActivityForResult(intent, TREE_CHOOSER_REQ);
+                } catch (Exception e) {
+                    notifyFolderChanged("");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearBackupFolder() {
+            getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
+            notifyFolderChanged("");
+        }
+
+        @JavascriptInterface
+        public String listBackupFiles() {
+            JSONArray arr = new JSONArray();
+            Uri treeUri = getSavedTreeUri();
+            if (treeUri != null) {
+                try {
+                    ContentResolver resolver = getContentResolver();
+                    String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                    Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+                    String[] projection = new String[]{
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                    };
+                    try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                        if (c != null) {
+                            while (c.moveToNext()) {
+                                String docId = c.getString(0);
+                                String name = c.getString(1);
+                                long mod = c.getLong(2);
+                                if (name != null && name.toLowerCase().endsWith(".json")) {
+                                    Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                                    JSONObject obj = new JSONObject();
+                                    obj.put("name", name);
+                                    obj.put("uri", fileUri.toString());
+                                    obj.put("modified", mod);
+                                    arr.put(obj);
+                                }
+                            }
+                        }
+                    }
+                    return arr.toString();
+                } catch (Exception ignored) { }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    ContentResolver resolver = getContentResolver();
+                    String[] projection = new String[]{
+                        MediaStore.Downloads._ID,
+                        MediaStore.Downloads.DISPLAY_NAME,
+                        MediaStore.Downloads.DATE_MODIFIED,
+                        MediaStore.Downloads.RELATIVE_PATH
+                    };
+                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                    String[] args = new String[]{ "%.json" };
+                    try (Cursor c = resolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        projection,
+                        selection,
+                        args,
+                        MediaStore.Downloads.DATE_MODIFIED + " DESC"
+                    )) {
+                        if (c != null) {
+                            while (c.moveToNext()) {
+                                long id = c.getLong(0);
+                                String name = c.getString(1);
+                                long mod = c.getLong(2) * 1000L;
+                                Uri fileUri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                                JSONObject obj = new JSONObject();
+                                obj.put("name", name);
+                                obj.put("uri", fileUri.toString());
+                                obj.put("modified", mod);
+                                arr.put(obj);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) { }
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String readBackupFile(String uriString) {
+            try {
+                Uri uri = Uri.parse(uriString);
+                return "OK:" + readUriUtf8(uri);
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
         public String saveText(String filename, String content, String mimeType) {
             try {
                 byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                Uri treeUri = getSavedTreeUri();
+                if (treeUri != null) {
+                    String treeRes = writeBytesToTree(treeUri, filename, mimeType, bytes);
+                    if (treeRes != null) return treeRes;
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
@@ -152,6 +394,11 @@ public class MainActivity extends Activity {
                     b64 = b64.substring(comma + 1);
                 }
                 byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                Uri treeUri = getSavedTreeUri();
+                if (treeUri != null) {
+                    String treeRes = writeBytesToTree(treeUri, filename, "image/jpeg", bytes);
+                    if (treeRes != null) return treeRes;
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
