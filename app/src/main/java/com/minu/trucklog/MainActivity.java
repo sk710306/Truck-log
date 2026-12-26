@@ -106,6 +106,14 @@ public class MainActivity extends Activity {
         webView.loadUrl("file:///android_asset/www/index.html");
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (webView != null) {
+            webView.evaluateJavascript("window.__truckLogAutoSaveXlsx && window.__truckLogAutoSaveXlsx();", null);
+        }
+    }
+
     private SharedPreferences getPrefs() {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
     }
@@ -144,6 +152,113 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return treeUri.toString();
         }
+    }
+
+    private String extractMonthFromXlsxName(String name) {
+        if (name == null) return null;
+        if (!name.startsWith("작업일지_") || !name.toLowerCase().endsWith(".xlsx")) return null;
+        if (name.length() < 12) return null;
+        String m = name.substring(5, 12);
+        if (m.matches("\\d{4}-\\d{2}")) return m;
+        return null;
+    }
+
+    private String writeBytesToTreeOverwrite(Uri treeUri, String filename, String mimeType, byte[] bytes, String keepMonth) {
+        try {
+            ContentResolver resolver = getContentResolver();
+            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            };
+            List<Uri> toDelete = new ArrayList<>();
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String docId = c.getString(0);
+                        String name = c.getString(1);
+                        if (name == null) continue;
+                        boolean sameName = name.equals(filename);
+                        boolean olderXlsx = false;
+                        if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
+                            String fm = extractMonthFromXlsxName(name);
+                            if (fm != null && fm.compareTo(keepMonth) < 0) {
+                                olderXlsx = true;
+                            }
+                        }
+                        if (sameName || olderXlsx) {
+                            toDelete.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId));
+                        }
+                    }
+                }
+            }
+            for (Uri u : toDelete) {
+                try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
+            }
+            return writeBytesToTree(treeUri, filename, mimeType, bytes);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void cleanupDownloadsXlsx(String filename, String keepMonth) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                String[] projection = new String[]{
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.DISPLAY_NAME,
+                    MediaStore.Downloads.RELATIVE_PATH
+                };
+                String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                String[] args = new String[]{ "작업일지_%.xlsx" };
+                List<Uri> toDelete = new ArrayList<>();
+                try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
+                    if (c != null) {
+                        while (c.moveToNext()) {
+                            long id = c.getLong(0);
+                            String name = c.getString(1);
+                            String rel = c.getString(2);
+                            if (rel == null || !rel.contains(SUB_FOLDER)) continue;
+                            boolean sameName = filename != null && filename.equals(name);
+                            boolean olderXlsx = false;
+                            if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
+                                String fm = extractMonthFromXlsxName(name);
+                                if (fm != null && fm.compareTo(keepMonth) < 0) {
+                                    olderXlsx = true;
+                                }
+                            }
+                            if (sameName || olderXlsx) {
+                                toDelete.add(Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id)));
+                            }
+                        }
+                    }
+                }
+                for (Uri u : toDelete) {
+                    try { resolver.delete(u, null, null); } catch (Exception ignored) { }
+                }
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        String name = f.getName();
+                        boolean sameName = filename != null && filename.equals(name);
+                        boolean olderXlsx = false;
+                        if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
+                            String fm = extractMonthFromXlsxName(name);
+                            if (fm != null && fm.compareTo(keepMonth) < 0) {
+                                olderXlsx = true;
+                            }
+                        }
+                        if (sameName || olderXlsx) {
+                            try { f.delete(); } catch (Exception ignored) { }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
     }
 
     private String writeBytesToTree(Uri treeUri, String filename, String mimeType, byte[] bytes) {
@@ -595,6 +710,56 @@ public class MainActivity extends Activity {
                         out.flush();
                     }
                     return "OK:" + f.getAbsolutePath();
+                }
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String saveBytesOverwrite(String filename, String dataUrlOrBase64, String mimeType, String keepMonth) {
+            try {
+                String safeName = (filename == null || filename.trim().isEmpty()) ? "작업일지.xlsx" : filename.trim();
+                String b64 = dataUrlOrBase64 == null ? "" : dataUrlOrBase64;
+                int comma = b64.indexOf(',');
+                if (comma >= 0) b64 = b64.substring(comma + 1);
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                String mime = (mimeType == null || mimeType.isEmpty()) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : mimeType;
+
+                Uri treeUri = getSavedTreeUri();
+                if (treeUri != null) {
+                    String saved = writeBytesToTreeOverwrite(treeUri, safeName, mime, bytes, keepMonth);
+                    if (saved != null) return saved;
+                }
+                cleanupDownloadsXlsx(safeName, keepMonth);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                    ContentResolver resolver = getContentResolver();
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "ERR:insert_failed";
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) return "ERR:stream_null";
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                    return "OK:Download/" + SUB_FOLDER + "/" + safeName;
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    if (!dir.exists()) dir.mkdirs();
+                    File outFile = new File(dir, safeName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                    return "OK:" + outFile.getAbsolutePath();
                 }
             } catch (Exception e) {
                 return "ERR:" + e.getMessage();
