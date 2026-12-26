@@ -1180,8 +1180,7 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
                     "\uC6D0 \u00B7 ",
                     monthLabel(month)))),
         React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr", gap: 8, marginTop: -6 } },
-            React.createElement(StatChip, { label: "\uBD80\uAC00\uC138 \uD569\uACC4", value: `${won(totalVat)}원` }),
-            React.createElement(StatChip, { label: "\uC9C0\uCD9C", value: `${won(totalSpend)}원` }))));
+            React.createElement(StatChip, { label: "\uBD80\uAC00\uC138 \uD569\uACC4", value: `${won(totalVat)}원` }))));
 }
 function SectionCard({ title, children }) {
     return (React.createElement("div", { style: { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
