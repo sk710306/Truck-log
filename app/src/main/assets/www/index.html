@@ -435,12 +435,9 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
         return { fare: f, vat, revenue: f + vat };
     }
     async function saveRow() {
-        if (!form.date)
-            return;
-        if (weighed && !form.deliverWeight)
-            return;
-        if (!weighed && !form.weight)
-            return;
+        if (!form.date) { showToast("날짜를 입력해 주세요"); return; }
+        if (weighed && !form.deliverWeight) { showToast("납품중량(kg)을 입력해 주세요"); return; }
+        if (!weighed && !form.weight) { showToast("중량(kg)을 입력해 주세요"); return; }
         const { fare, vat, revenue } = calcVatRevenue(form.fare);
         const entry = { id: editingId || uid(), ...form, fare, vat, revenue };
         if (weighed) {
@@ -737,8 +734,7 @@ function FuelSection({ month, onDataChange, onModalChange }) {
         if (onDataChange) onDataChange();
     }, [storeKey, onDataChange]);
     async function saveRow() {
-        if (!form.date)
-            return;
+        if (!form.date) { showToast("날짜를 입력해 주세요"); return; }
         const entry = {
             id: editingId || uid(), date: form.date, note: form.note,
             dieselLiters: parseFloat(form.dieselLiters) || 0,
@@ -907,8 +903,7 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
         if (onDataChange) onDataChange();
     }, [storeKey, onDataChange]);
     async function saveRow() {
-        if (!form.date || !form.item || !form.amount)
-            return;
+        if (!form.date || !form.item || !form.amount) { showToast("날짜·정비 내역·금액을 입력해 주세요"); return; }
         const entry = { id: editingId || uid(), date: form.date, item: form.item, note: form.note, mileage: parseFloat(form.mileage) || 0, amount: parseFloat(form.amount) || 0 };
         const base = editingId ? (rows || []).filter((r) => r.id !== editingId) : (rows || []);
         const next = [...base, entry].sort((a, b) => (a.date > b.date ? 1 : -1));
@@ -1383,6 +1378,21 @@ function buildMonthXlsxBytes(month, truckNumber) {
         { name: "xl/worksheets/sheet1.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${colsXml}</cols><sheetData>${sheetData}</sheetData></worksheet>` },
     ];
     return __xlsxZipStore(entries);
+}
+function showToast(msg) {
+    try {
+        let el = document.getElementById("__tl_toast");
+        if (!el) {
+            el = document.createElement("div");
+            el.id = "__tl_toast";
+            el.style.cssText = "position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#23262A;color:#fff;padding:11px 18px;border-radius:12px;font-size:13px;font-weight:700;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.28);max-width:90vw;text-align:center;pointer-events:none;transition:opacity .2s;";
+            document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.opacity = "1";
+        if (window.__tlToastTimer) clearTimeout(window.__tlToastTimer);
+        window.__tlToastTimer = setTimeout(() => { el.style.opacity = "0"; }, 2200);
+    } catch (e) { /* noop */ }
 }
 let __autoSaveXlsxTimer = null;
 function exportBytesOverwriteHelper(bytes, filename, mimeType, keepMonth) {
@@ -1954,10 +1964,10 @@ function TruckLogApp() {
         }
     }
     useEffect(() => {
-        window.__truckLogAutoSaveXlsx = () => autoSaveMonthXlsx(month, truckNumber);
+        window.__truckLogAutoSaveXlsx = () => { if (truckNumber) autoSaveMonthXlsx(month, truckNumber); };
     }, [month, truckNumber]);
     const refreshTotals = useCallback(async () => {
-        scheduleAutoSaveXlsx(month, truckNumber);
+        if (truckNumber) scheduleAutoSaveXlsx(month, truckNumber);
         const [hb, gc, sh, fu, mt] = await Promise.all([
             storageGet(`entries:${month}:hwanbong`, []),
             storageGet(`entries:${month}:gocheol`, []),
@@ -1969,7 +1979,7 @@ function TruckLogApp() {
         const fuelTotal = fu.reduce((s, r) => s + ((r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0)), 0);
         const maintenanceTotal = mt.reduce((s, r) => s + (r.amount || 0), 0);
         setTotals({ hwanbong: sumT(hb), gocheol: sumT(gc), shredder: sumT(sh), fuelTotal, maintenanceTotal });
-    }, [month]);
+    }, [month, truckNumber]);
     useEffect(() => {
         refreshTotals();
         storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v));
