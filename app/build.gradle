@@ -6,12 +6,26 @@ android {
     namespace 'com.minu.trucklog'
     compileSdk 34
 
+    def runNum = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
     defaultConfig {
         applicationId "com.minu.trucklog"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode runNum
+        versionName "1.0.${runNum}"
+    }
+
+    signingConfigs {
+        debug {
+            def fixedKey = file("trucklog-debug.p12")
+            if (fixedKey.exists()) {
+                storeFile fixedKey
+                storeType "PKCS12"
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
     }
 
     buildTypes {
