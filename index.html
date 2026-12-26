@@ -1118,6 +1118,13 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
                     React.createElement(TextInput, { value: it.label, onChange: (e) => updateItem(variableItems, setVariableItems, it.id, { label: e.target.value }), placeholder: "\uD56D\uBAA9\uBA85 (\uC608: \uD558\uC774\uD328\uC2A4)", style: { flex: 1 } }),
                     React.createElement(CommaNumInput, { value: it.amount, onChange: (e) => updateItem(variableItems, setVariableItems, it.id, { amount: e.target.value }), placeholder: "0", style: { width: 112, textAlign: "right" } }),
                     React.createElement(ConfirmDeleteButton, { onConfirm: () => removeItem(variableItems, setVariableItems, it.id), size: 16 })))),
+                React.createElement("button", { onClick: () => addItem(variableItems, setVariableItems), style: {
+                        marginTop: 2, width: "100%", background: "#fff", color: "var(--ink)", border: "1.5px dashed var(--line)",
+                        borderRadius: 10, padding: "9px", fontSize: 13, fontWeight: 700, cursor: "pointer",
+                        display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                    } },
+                    React.createElement(Plus, { size: 15 }),
+                    " \uD56D\uBAA9 \uCD94\uAC00"),
                 React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, marginTop: 4, paddingTop: 10, borderTop: "1.5px dashed var(--line)" } },
                     React.createElement("div", { onClick: onNavigate ? () => onNavigate("fuel") : undefined, style: {
                             display: "flex", justifyContent: "space-between", alignItems: "center",
@@ -1140,14 +1147,7 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
                         React.createElement("span", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 700, color: "var(--green)", display: "flex", alignItems: "center", gap: 4 } },
                             won(totals.maintenanceTotal),
                             "\uC6D0",
-                            onNavigate && React.createElement(ChevronRight, { size: 15 }))))),
-            React.createElement("button", { onClick: () => addItem(variableItems, setVariableItems), style: {
-                    marginTop: 10, width: "100%", background: "#fff", color: "var(--ink)", border: "1.5px dashed var(--line)",
-                    borderRadius: 10, padding: "9px", fontSize: 13, fontWeight: 700, cursor: "pointer",
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: 6
-                } },
-                React.createElement(Plus, { size: 15 }),
-                " \uD56D\uBAA9 \uCD94\uAC00")),
+                            onNavigate && React.createElement(ChevronRight, { size: 15 })))))),
         React.createElement("div", { style: { background: "var(--rust)", borderRadius: 14, padding: "14px 16px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
             React.createElement("span", { className: "tl-display", style: { fontSize: 16 } }, "\uC9C0\uCD9C \uCD1D\uACC4"),
             React.createElement("span", { className: "tl-mono", style: { fontSize: 20, fontWeight: 700 } },
