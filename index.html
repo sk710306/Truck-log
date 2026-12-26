@@ -1785,15 +1785,6 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     background: "#1E6F46", color: "#fff", border: "none", borderRadius: 10,
                     padding: "12px 10px", fontSize: 13.5, fontWeight: 800, cursor: "pointer"
                 } }, "엑셀(.xlsx) 저장"),
-            hasNativeBackup && React.createElement("button", { onClick: handleOpenBackupList, style: {
-                    background: "#EEF4F9", color: "#2D475E", border: "1.5px solid #C5D5E4", borderRadius: 10,
-                    padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                } }, "지정 폴더 백업 목록 불러오기"),
-            backupList && backupList.length > 0 && React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4, maxHeight: 160, overflowY: "auto", background: "#fff", border: "1px solid var(--line)", borderRadius: 10, padding: 6 } },
-                backupList.map((f) => React.createElement("button", { key: f.uri, onClick: () => handleRestoreFromNative(f.uri, f.name), style: {
-                        textAlign: "left", background: "#FCFBF8", border: "1px solid var(--line)", borderRadius: 8,
-                        padding: "8px 10px", fontSize: 12, color: "var(--ink)", cursor: "pointer", wordBreak: "break-all"
-                    } }, f.name))),
             React.createElement("button", { onClick: () => {
                     if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
                         window.AndroidBackup.openBackupFilePicker();
