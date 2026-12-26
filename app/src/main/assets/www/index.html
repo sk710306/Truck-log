@@ -906,31 +906,9 @@ function FuelSection({ month, onDataChange, onModalChange }) {
 /* ---------- Maintenance section ---------- */
 function MaintenanceSection({ month, onDataChange, onModalChange }) {
     const storeKey = `entries:${month}:maintenance`;
-    const DEFAULT_ITEMS = ["엔진오일 교체", "타이어 교체", "브레이크 패드", "배터리 교체", "에어컨/필터", "정기점검"];
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    const [presetItems, setPresetItems] = useState(() => {
-        try {
-            const raw = localStorage.getItem("settings:maintenanceItems");
-            const arr = raw ? JSON.parse(raw) : null;
-            return Array.isArray(arr) && arr.length > 0 ? arr : DEFAULT_ITEMS;
-        } catch (e) { return DEFAULT_ITEMS; }
-    });
-    function savePresetItems(next) {
-        setPresetItems(next);
-        try { localStorage.setItem("settings:maintenanceItems", JSON.stringify(next)); } catch (e) { /* noop */ }
-    }
-    function addPresetItem() {
-        const val = (form.item || "").trim();
-        if (!val) { showToast("추가할 항목명을 먼저 입력해 주세요"); return; }
-        if (presetItems.includes(val)) { showToast("이미 등록된 항목이에요"); return; }
-        savePresetItems([...presetItems, val]);
-        showToast(`'${val}' 항목을 추가했어요`);
-    }
-    function removePresetItem(name) {
-        savePresetItems(presetItems.filter((x) => x !== name));
-    }
     useEffect(() => {
         if (onModalChange) onModalChange(Boolean(open));
         return () => { if (onModalChange) onModalChange(false); };
@@ -1019,14 +997,7 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
                 React.createElement(Field, { label: "\uB0A0\uC9DC", span: true },
                     React.createElement(TextInput, { type: "date", value: form.date, onChange: (e) => setForm({ ...form, date: e.target.value }) })),
                 React.createElement(Field, { label: "\uD56D\uBAA9", span: true },
-                    React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
-                        React.createElement("div", { style: { display: "flex", gap: 6 } },
-                            React.createElement(TextInput, { value: form.item, onChange: (e) => setForm({ ...form, item: e.target.value }), placeholder: "\uC608: \uD0C0\uC774\uC5B4 \uAD50\uCCB4", style: { flex: 1 } }),
-                            React.createElement("button", { type: "button", onClick: addPresetItem, style: { background: "var(--green)", color: "#fff", border: "none", borderRadius: 8, padding: "0 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 } }, "+ \uD56D\uBAA9 \uCD94\uAC00")),
-                        presetItems.length > 0 && React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 5 } },
-                            presetItems.map((it) => React.createElement("span", { key: it, style: { display: "inline-flex", alignItems: "center", gap: 4, background: form.item === it ? "var(--green)" : "#F3F1EA", color: form.item === it ? "#fff" : "var(--ink)", border: "1px solid var(--line)", borderRadius: 999, padding: "4px 9px", fontSize: 11.5, fontWeight: 600 } },
-                                React.createElement("button", { type: "button", onClick: () => setForm({ ...form, item: it }), style: { background: "none", border: "none", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" } }, it),
-                                React.createElement("button", { type: "button", onClick: () => removePresetItem(it), style: { background: "none", border: "none", color: "inherit", opacity: 0.7, fontSize: 12, padding: 0, cursor: "pointer", lineHeight: 1 } }, "\u00D7")))))),
+                    React.createElement(TextInput, { value: form.item, onChange: (e) => setForm({ ...form, item: e.target.value }), placeholder: "\uC608: \uD0C0\uC774\uC5B4 \uAD50\uCCB4" })),
                 React.createElement(Field, { label: "\uC6B4\uD589\uAC70\uB9AC (km)" },
                     React.createElement(CommaNumInput, { value: form.mileage, onChange: (e) => setForm({ ...form, mileage: e.target.value }) })),
                 React.createElement(Field, { label: "\uAE08\uC561 (\uC6D0)" },
