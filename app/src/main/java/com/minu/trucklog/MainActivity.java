@@ -22,13 +22,23 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
@@ -161,6 +171,7 @@ public class MainActivity extends Activity {
     }
 
     private String readUriUtf8(Uri uri) throws Exception {
+        byte[] raw;
         try (InputStream in = getContentResolver().openInputStream(uri);
              ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
             if (in == null) throw new Exception("open_failed");
@@ -169,8 +180,123 @@ public class MainActivity extends Activity {
             while ((len = in.read(buf)) != -1) {
                 bos.write(buf, 0, len);
             }
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            raw = bos.toByteArray();
         }
+        // Detect .xlsx (ZIP header PK\x03\x04) and convert sheet1 to CSV text
+        if (raw.length >= 4 && raw[0] == 0x50 && raw[1] == 0x4B && raw[2] == 0x03 && raw[3] == 0x04) {
+            return xlsxBytesToCsv(raw);
+        }
+        return new String(raw, StandardCharsets.UTF_8);
+    }
+
+    private int colRefToIndex(String cellRef) {
+        int col = 0;
+        for (int i = 0; i < cellRef.length(); i++) {
+            char ch = cellRef.charAt(i);
+            if (ch >= 'A' && ch <= 'Z') {
+                col = col * 26 + (ch - 'A' + 1);
+            } else if (ch >= 'a' && ch <= 'z') {
+                col = col * 26 + (ch - 'a' + 1);
+            } else {
+                break;
+            }
+        }
+        return Math.max(0, col - 1);
+    }
+
+    private String csvEscapeJava(String v) {
+        if (v == null) return "";
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
+    }
+
+    private String xlsxBytesToCsv(byte[] zipBytes) throws Exception {
+        byte[] sharedStringsBytes = null;
+        byte[] sheet1Bytes = null;
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName().replace('\\', '/');
+                if ("xl/sharedStrings.xml".equalsIgnoreCase(name)) {
+                    sharedStringsBytes = readAllBytes(zis);
+                } else if ("xl/worksheets/sheet1.xml".equalsIgnoreCase(name)) {
+                    sheet1Bytes = readAllBytes(zis);
+                }
+                zis.closeEntry();
+            }
+        }
+        if (sheet1Bytes == null) {
+            throw new Exception("xlsx_sheet1_not_found");
+        }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setNamespaceAware(false);
+        List<String> sharedStrings = new ArrayList<>();
+        if (sharedStringsBytes != null) {
+            Document ssDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(sharedStringsBytes));
+            NodeList siList = ssDoc.getElementsByTagName("si");
+            for (int i = 0; i < siList.getLength(); i++) {
+                Element si = (Element) siList.item(i);
+                NodeList tList = si.getElementsByTagName("t");
+                StringBuilder sb = new StringBuilder();
+                for (int j = 0; j < tList.getLength(); j++) {
+                    sb.append(tList.item(j).getTextContent());
+                }
+                sharedStrings.add(sb.toString());
+            }
+        }
+        Document sheetDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(sheet1Bytes));
+        NodeList rowNodes = sheetDoc.getElementsByTagName("row");
+        StringBuilder csv = new StringBuilder();
+        for (int r = 0; r < rowNodes.getLength(); r++) {
+            Element rowEl = (Element) rowNodes.item(r);
+            NodeList cNodes = rowEl.getElementsByTagName("c");
+            List<String> cols = new ArrayList<>();
+            for (int ci = 0; ci < cNodes.getLength(); ci++) {
+                Element cEl = (Element) cNodes.item(ci);
+                String ref = cEl.getAttribute("r");
+                int idx = (ref != null && !ref.isEmpty()) ? colRefToIndex(ref) : cols.size();
+                while (cols.size() <= idx) cols.add("");
+                String type = cEl.getAttribute("t");
+                String val = "";
+                if ("inlineStr".equals(type)) {
+                    NodeList tList = cEl.getElementsByTagName("t");
+                    if (tList.getLength() > 0) val = tList.item(0).getTextContent();
+                } else if ("s".equals(type)) {
+                    NodeList vList = cEl.getElementsByTagName("v");
+                    if (vList.getLength() > 0) {
+                        int sIdx = Integer.parseInt(vList.item(0).getTextContent().trim());
+                        if (sIdx >= 0 && sIdx < sharedStrings.size()) val = sharedStrings.get(sIdx);
+                    }
+                } else {
+                    NodeList vList = cEl.getElementsByTagName("v");
+                    if (vList.getLength() > 0) {
+                        val = vList.item(0).getTextContent();
+                        if (val != null && val.endsWith(".0")) {
+                            val = val.substring(0, val.length() - 2);
+                        }
+                    }
+                }
+                cols.set(idx, val != null ? val : "");
+            }
+            if (r > 0) csv.append("\r\n");
+            for (int j = 0; j < cols.size(); j++) {
+                if (j > 0) csv.append(",");
+                csv.append(csvEscapeJava(cols.get(j)));
+            }
+        }
+        return csv.toString();
+    }
+
+    private byte[] readAllBytes(InputStream in) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int len;
+        while ((len = in.read(buf)) != -1) {
+            bos.write(buf, 0, len);
+        }
+        return bos.toByteArray();
     }
 
     private String getDisplayName(Uri uri) {
@@ -348,13 +474,16 @@ public class MainActivity extends Activity {
                                 String docId = c.getString(0);
                                 String name = c.getString(1);
                                 long mod = c.getLong(2);
-                                if (name != null && (name.toLowerCase().endsWith(".json") || name.toLowerCase().endsWith(".csv"))) {
-                                    Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
-                                    JSONObject obj = new JSONObject();
-                                    obj.put("name", name);
-                                    obj.put("uri", fileUri.toString());
-                                    obj.put("modified", mod);
-                                    arr.put(obj);
+                                if (name != null) {
+                                    String lower = name.toLowerCase();
+                                    if (lower.endsWith(".xlsx") || lower.endsWith(".json") || lower.endsWith(".csv")) {
+                                        Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                                        JSONObject obj = new JSONObject();
+                                        obj.put("name", name);
+                                        obj.put("uri", fileUri.toString());
+                                        obj.put("modified", mod);
+                                        arr.put(obj);
+                                    }
                                 }
                             }
                         }
@@ -371,8 +500,8 @@ public class MainActivity extends Activity {
                         MediaStore.Downloads.DATE_MODIFIED,
                         MediaStore.Downloads.RELATIVE_PATH
                     };
-                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
-                    String[] args = new String[]{ "%.json", "%.csv" };
+                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                    String[] args = new String[]{ "%.xlsx", "%.json", "%.csv" };
                     try (Cursor c = resolver.query(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         projection,
