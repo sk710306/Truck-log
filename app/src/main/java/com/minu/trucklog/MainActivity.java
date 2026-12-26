@@ -202,6 +202,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void cleanupDownloadsByName(String subFolder, String filename) {
+        if (filename == null || filename.trim().isEmpty()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                String[] projection = new String[]{
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.DISPLAY_NAME,
+                    MediaStore.Downloads.RELATIVE_PATH
+                };
+                String selection = MediaStore.Downloads.DISPLAY_NAME + " = ?";
+                String[] args = new String[]{ filename };
+                List<Uri> toDelete = new ArrayList<>();
+                try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
+                    if (c != null) {
+                        while (c.moveToNext()) {
+                            long id = c.getLong(0);
+                            String rel = c.getString(2);
+                            if (rel == null || !rel.contains(subFolder)) continue;
+                            toDelete.add(Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id)));
+                        }
+                    }
+                }
+                for (Uri u : toDelete) {
+                    try { resolver.delete(u, null, null); } catch (Exception ignored) { }
+                }
+            } else {
+                File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder), filename);
+                if (f.exists()) {
+                    try { f.delete(); } catch (Exception ignored) { }
+                }
+            }
+        } catch (Exception ignored) { }
+    }
+
     private void cleanupDownloadsXlsx(String filename, String keepMonth) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -684,9 +719,10 @@ public class MainActivity extends Activity {
                 byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
-                    String treeRes = writeBytesToTree(treeUri, filename, mimeType, bytes);
+                    String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mimeType, bytes, null);
                     if (treeRes != null) return treeRes;
                 }
+                cleanupDownloadsByName(SUB_FOLDER, filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
@@ -778,9 +814,10 @@ public class MainActivity extends Activity {
                 String mime = mimeType != null ? mimeType : "application/octet-stream";
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
-                    String treeRes = writeBytesToTree(treeUri, filename, mime, bytes);
+                    String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mime, bytes, null);
                     if (treeRes != null) return treeRes;
                 }
+                cleanupDownloadsByName(SUB_FOLDER, filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
@@ -819,6 +856,7 @@ public class MainActivity extends Activity {
                     b64 = b64.substring(comma + 1);
                 }
                 byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                cleanupDownloadsByName(IMAGE_SUB_FOLDER, filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
