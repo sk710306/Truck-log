@@ -1309,7 +1309,7 @@ function buildMonthXlsxBytes(month, truckNumber) {
         return Number.isFinite(n) ? n : "";
     };
     const headers = ["구분", "일자", "출발지", "도착지", "업체명", "품목/내역", "상차중량(kg)", "감량(kg)", "납품중량(kg)", "중량(kg)", "운임/금액(원)", "부가세(원)", "매출/합계(원)", "비고"];
-    const rows = [headers];
+    const rows = [["저장일시", makeSaveStamp().pretty, "", "", "", "", "", "", "", "", "", "", "", ""], headers];
     const cats = [
         { key: "hwanbong", label: "환봉", weighed: false },
         { key: "gocheol", label: "고철", weighed: true },
@@ -1385,6 +1385,14 @@ function buildMonthXlsxBytes(month, truckNumber) {
     ];
     return __xlsxZipStore(entries);
 }
+function makeSaveStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    const ymd = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+    const hm = `${p(d.getHours())}${p(d.getMinutes())}`;
+    const pretty = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    return { stamp: `${ymd}_${hm}`, pretty };
+}
 function showToast(msg) {
     try {
         let el = document.getElementById("__tl_toast");
@@ -1416,13 +1424,15 @@ function autoSaveMonthXlsx(month, truckNumber) {
         if (!window.AndroidBackup || typeof window.AndroidBackup.saveBytesOverwrite !== "function") return;
         const m = month || "";
         if (!/^\d{4}-\d{2}$/.test(m)) return;
+        const { stamp, pretty } = makeSaveStamp();
         const tn = truckNumber || "2041";
         const bytes = buildMonthXlsxBytes(m, tn);
-        const filename = `작업일지_${m}_${tn}.xlsx`;
+        const filename = `작업일지_${m}_${tn}_${stamp}.xlsx`;
         const b64 = __bytesToBase64(bytes);
         window.AndroidBackup.saveBytesOverwrite(filename, b64, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", m);
-        if (typeof window.AndroidBackup.saveText === "function") {
-            const backupObj = { app: "truck-log", version: 1, exportedAt: new Date().toISOString(), data: {} };
+        try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
+        if (typeof window.AndroidBackup.saveTextOverwrite === "function" || typeof window.AndroidBackup.saveText === "function") {
+            const backupObj = { app: "truck-log", version: 1, exportedAt: pretty, data: {} };
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
                 if (k && (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:"))) {
@@ -1430,8 +1440,12 @@ function autoSaveMonthXlsx(month, truckNumber) {
                 }
             }
             const jsonText = JSON.stringify(backupObj, null, 2);
-            const jsonName = `작업일지_백업_${m}_${tn}.json`;
-            window.AndroidBackup.saveText(jsonName, jsonText, "application/json");
+            const jsonName = `작업일지_백업_${m}_${tn}_${stamp}.json`;
+            if (typeof window.AndroidBackup.saveTextOverwrite === "function") {
+                window.AndroidBackup.saveTextOverwrite(jsonName, jsonText, "application/json", m);
+            } else {
+                window.AndroidBackup.saveText(jsonName, jsonText, "application/json");
+            }
         }
     } catch (e) { /* silent auto-save */ }
 }
@@ -1797,9 +1811,11 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     }
     function handleExportXlsx() {
         try {
+            const { stamp, pretty } = makeSaveStamp();
             const bytes = buildMonthXlsxBytes(month, truckNumber);
-            const filename = `작업일지_${month}_${truckNumber || "2041"}.xlsx`;
+            const filename = `작업일지_${month}_${truckNumber || "2041"}_${stamp}.xlsx`;
             const res = exportBytesOverwriteHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", month);
+            try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
             if (onDataChange) onDataChange();
             setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
         } catch (e) {
@@ -1858,6 +1874,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.xlsx / .json)"),
+            (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: 2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg))));
 }

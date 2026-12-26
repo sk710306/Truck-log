@@ -154,13 +154,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String extractMonthFromXlsxName(String name) {
+    private String extractMonthFromBackupName(String name) {
         if (name == null) return null;
-        if (!name.startsWith("작업일지_") || !name.toLowerCase().endsWith(".xlsx")) return null;
-        if (name.length() < 12) return null;
-        String m = name.substring(5, 12);
-        if (m.matches("\\d{4}-\\d{2}")) return m;
+        String lower = name.toLowerCase();
+        if (name.startsWith("작업일지_") && lower.endsWith(".xlsx") && name.length() >= 12) {
+            String m = name.substring(5, 12);
+            if (m.matches("\\d{4}-\\d{2}")) return m;
+        }
+        if (name.startsWith("작업일지_백업_") && lower.endsWith(".json") && name.length() >= 15) {
+            String m = name.substring(8, 15);
+            if (m.matches("\\d{4}-\\d{2}")) return m;
+        }
         return null;
+    }
+
+    private String extractMonthFromXlsxName(String name) {
+        return extractMonthFromBackupName(name);
     }
 
     private String writeBytesToTreeOverwrite(Uri treeUri, String filename, String mimeType, byte[] bytes, String keepMonth) {
@@ -180,14 +189,16 @@ public class MainActivity extends Activity {
                         String name = c.getString(1);
                         if (name == null) continue;
                         boolean sameName = name.equals(filename);
-                        boolean sameMonthXlsx = false;
+                        boolean sameMonthSameType = false;
                         if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
-                            String fm = extractMonthFromXlsxName(name);
-                            if (fm != null && fm.equals(keepMonth)) {
-                                sameMonthXlsx = true;
+                            String fm = extractMonthFromBackupName(name);
+                            boolean bothXlsx = filename.toLowerCase().endsWith(".xlsx") && name.toLowerCase().endsWith(".xlsx");
+                            boolean bothJson = filename.toLowerCase().endsWith(".json") && name.toLowerCase().endsWith(".json");
+                            if (fm != null && fm.equals(keepMonth) && (bothXlsx || bothJson)) {
+                                sameMonthSameType = true;
                             }
                         }
-                        if (sameName || sameMonthXlsx) {
+                        if (sameName || sameMonthSameType) {
                             toDelete.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId));
                         }
                     }
@@ -203,7 +214,13 @@ public class MainActivity extends Activity {
     }
 
     private void cleanupDownloadsByName(String subFolder, String filename) {
+        cleanupDownloadsByName(subFolder, filename, null);
+    }
+
+    private void cleanupDownloadsByName(String subFolder, String filename, String keepMonth) {
         if (filename == null || filename.trim().isEmpty()) return;
+        String lowerTarget = filename.toLowerCase();
+        boolean isJson = lowerTarget.endsWith(".json");
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver resolver = getContentResolver();
@@ -212,16 +229,26 @@ public class MainActivity extends Activity {
                     MediaStore.Downloads.DISPLAY_NAME,
                     MediaStore.Downloads.RELATIVE_PATH
                 };
-                String selection = MediaStore.Downloads.DISPLAY_NAME + " = ?";
-                String[] args = new String[]{ filename };
+                String selection = (keepMonth != null && isJson)
+                    ? MediaStore.Downloads.DISPLAY_NAME + " LIKE ?"
+                    : MediaStore.Downloads.DISPLAY_NAME + " = ?";
+                String[] args = (keepMonth != null && isJson)
+                    ? new String[]{ "작업일지_백업_%.json" }
+                    : new String[]{ filename };
                 List<Uri> toDelete = new ArrayList<>();
                 try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
                     if (c != null) {
                         while (c.moveToNext()) {
                             long id = c.getLong(0);
+                            String name = c.getString(1);
                             String rel = c.getString(2);
                             if (rel == null || !rel.contains(subFolder)) continue;
-                            toDelete.add(Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id)));
+                            boolean sameName = filename.equalsIgnoreCase(name);
+                            String fm = extractMonthFromBackupName(name);
+                            boolean sameMonthJson = (keepMonth != null && isJson && fm != null && fm.equals(keepMonth));
+                            if (sameName || sameMonthJson) {
+                                toDelete.add(Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id)));
+                            }
                         }
                     }
                 }
@@ -229,9 +256,22 @@ public class MainActivity extends Activity {
                     try { resolver.delete(u, null, null); } catch (Exception ignored) { }
                 }
             } else {
-                File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder), filename);
-                if (f.exists()) {
-                    try { f.delete(); } catch (Exception ignored) { }
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder);
+                if (keepMonth != null && isJson && dir.exists()) {
+                    File[] files = dir.listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            String fm = extractMonthFromBackupName(f.getName());
+                            if (filename.equalsIgnoreCase(f.getName()) || (fm != null && fm.equals(keepMonth) && f.getName().toLowerCase().endsWith(".json"))) {
+                                try { f.delete(); } catch (Exception ignored) { }
+                            }
+                        }
+                    }
+                } else {
+                    File f = new File(dir, filename);
+                    if (f.exists()) {
+                        try { f.delete(); } catch (Exception ignored) { }
+                    }
                 }
             }
         } catch (Exception ignored) { }
@@ -708,6 +748,46 @@ public class MainActivity extends Activity {
             try {
                 Uri uri = Uri.parse(uriString);
                 return "OK:" + readUriUtf8(uri);
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String saveTextOverwrite(String filename, String content, String mimeType, String keepMonth) {
+            try {
+                byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                String mime = mimeType != null ? mimeType : "application/json";
+                Uri treeUri = getSavedTreeUri();
+                if (treeUri != null) {
+                    String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mime, bytes, keepMonth);
+                    if (treeRes != null) return treeRes;
+                }
+                cleanupDownloadsByName(SUB_FOLDER, filename, keepMonth);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "ERR:insert_failed";
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) return "ERR:open_failed";
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    return "OK:Download/" + SUB_FOLDER + "/" + filename;
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
+                    File f = new File(dir, filename);
+                    try (FileOutputStream fos = new FileOutputStream(f)) {
+                        fos.write(bytes);
+                        fos.flush();
+                    }
+                    return "OK:" + f.getAbsolutePath();
+                }
             } catch (Exception e) {
                 return "ERR:" + e.getMessage();
             }
