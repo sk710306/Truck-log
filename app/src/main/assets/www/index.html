@@ -1243,13 +1243,13 @@ function __xlsxZipStore(entries) {
         const crc = __xlsxCrc32(dataBytes);
         const len = dataBytes.length;
         const local = new Uint8Array([
-            0x50,0x4B,0x03,0x04, 20,0, 0,8, 0,0, 0,0,0,0,
+            0x50,0x4B,0x03,0x04, 20,0, 0,0, 0,0, 0,0,0,0,
             ...u32(crc), ...u32(len), ...u32(len),
             ...u16(nameBytes.length), 0,0
         ]);
         parts.push(local, nameBytes, dataBytes);
         const cd = new Uint8Array([
-            0x50,0x4B,0x01,0x02, 20,0, 20,0, 0,8, 0,0, 0,0,0,0,
+            0x50,0x4B,0x01,0x02, 20,0, 20,0, 0,0, 0,0,0,0,
             ...u32(crc), ...u32(len), ...u32(len),
             ...u16(nameBytes.length), 0,0, 0,0, 0,0, 0,0, 0,0,0,0,
             ...u32(offset)
@@ -1299,37 +1299,60 @@ function __bytesToBase64(bytes) {
     return btoa(bin);
 }
 function buildMonthXlsxBytes(month, truckNumber) {
+    const safeRead = (k, fb) => {
+        try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; }
+    };
+    const numOrBlank = (v) => {
+        if (v === "" || v == null) return "";
+        const n = Number(v);
+        return Number.isFinite(n) ? n : "";
+    };
     const headers = ["구분", "일자", "출발지", "도착지", "업체명", "품목/내역", "상차중량(kg)", "감량(kg)", "납품중량(kg)", "중량(kg)", "운임/금액(원)", "부가세(원)", "매출/합계(원)", "비고"];
     const rows = [headers];
     const cats = [
-        ["hwanbong", "환봉"],
-        ["gocheol", "고철"],
-        ["shredder", "슈레더"],
+        { key: "hwanbong", label: "환봉", weighed: false },
+        { key: "gocheol", label: "고철", weighed: true },
+        { key: "shredder", label: "슈레더", weighed: true },
     ];
-    for (const [key, label] of cats) {
-        const recs = loadList(`records:${key}:${month}`, []);
+    for (const c of cats) {
+        const recs = safeRead(`entries:${month}:${c.key}`, []);
+        if (!Array.isArray(recs)) continue;
         for (const r of recs) {
-            const freight = Number(r.freight) || 0;
-            const vat = Number(r.vat) || 0;
-            const loss = r.lossWeight === "" || r.lossWeight == null ? "" : (Number(r.lossWeight) || 0);
-            const loadW = r.loadWeight === "" || r.loadWeight == null ? "" : (Number(r.loadWeight) || 0);
-            const delW = r.deliveryWeight === "" || r.deliveryWeight == null ? "" : (Number(r.deliveryWeight) || 0);
-            const w = r.weight === "" || r.weight == null ? "" : (Number(r.weight) || 0);
             rows.push([
-                label, r.date || "", r.origin || "", r.destination || "", r.company || "",
-                label === "환봉" ? (r.item || "") : "",
-                loadW, loss, delW, w,
-                freight, vat, freight + vat, r.note || ""
+                c.label, r.date || "", r.from || "", r.to || "", r.client || "", r.item || "",
+                c.weighed ? numOrBlank(r.loadWeight) : "",
+                c.weighed ? numOrBlank(r.lossWeight) : "",
+                c.weighed ? numOrBlank(r.deliverWeight) : "",
+                !c.weighed ? numOrBlank(r.weight) : "",
+                Number(r.fare) || 0, Number(r.vat) || 0, Number(r.revenue) || 0, r.note || ""
             ]);
         }
     }
-    const fuels = loadList(`fuel:${month}`, []);
-    for (const r of fuels) {
-        rows.push(["주유", r.date || "", "", "", r.station || "", "", "", "", "", "", Number(r.amount) || 0, 0, Number(r.amount) || 0, r.note || ""]);
+    const fuels = safeRead(`entries:${month}:fuel`, []);
+    if (Array.isArray(fuels)) {
+        for (const r of fuels) {
+            const diesel = Number(r.dieselAmount) || 0;
+            const urea = Number(r.ureaAmount) || 0;
+            const sub = Number(r.subsidy) || 0;
+            const disc = Number(r.discount) || 0;
+            const net = diesel + urea - sub - disc;
+            rows.push([
+                "연료/요소수", r.date || "", "", "", "", `경유 ${diesel} / 요소수 ${urea}`,
+                "", "", "", "",
+                diesel + urea, -(sub + disc), net, r.note || ""
+            ]);
+        }
     }
-    const maints = loadList(`maint:${month}`, []);
-    for (const r of maints) {
-        rows.push(["정비", r.date || "", "", "", "", r.item || "", "", "", "", "", Number(r.amount) || 0, 0, Number(r.amount) || 0, r.note || ""]);
+    const maints = safeRead(`entries:${month}:maintenance`, []);
+    if (Array.isArray(maints)) {
+        for (const r of maints) {
+            const amt = Number(r.amount) || 0;
+            rows.push([
+                "정비", r.date || "", "", "", "", r.item || "",
+                "", "", "", "",
+                amt, 0, amt, r.note || ""
+            ]);
+        }
     }
     const widths = [10, 12, 16, 16, 18, 16, 13, 10, 13, 12, 14, 12, 14, 24];
     const colsXml = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
@@ -1717,7 +1740,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             if (onDataChange) onDataChange();
             setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
         } catch (e) {
-            setIoMsg("엑셀(.xlsx) 저장 중 오류가 발생했어요.");
+            setIoMsg("엑셀(.xlsx) 저장 오류: " + (e && e.message ? e.message : String(e)));
         }
     }
     function handleExportCsv() {
