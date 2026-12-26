@@ -180,14 +180,14 @@ public class MainActivity extends Activity {
                         String name = c.getString(1);
                         if (name == null) continue;
                         boolean sameName = name.equals(filename);
-                        boolean olderXlsx = false;
+                        boolean sameMonthXlsx = false;
                         if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
                             String fm = extractMonthFromXlsxName(name);
-                            if (fm != null && fm.compareTo(keepMonth) < 0) {
-                                olderXlsx = true;
+                            if (fm != null && fm.equals(keepMonth)) {
+                                sameMonthXlsx = true;
                             }
                         }
-                        if (sameName || olderXlsx) {
+                        if (sameName || sameMonthXlsx) {
                             toDelete.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId));
                         }
                     }
@@ -222,14 +222,14 @@ public class MainActivity extends Activity {
                             String rel = c.getString(2);
                             if (rel == null || !rel.contains(SUB_FOLDER)) continue;
                             boolean sameName = filename != null && filename.equals(name);
-                            boolean olderXlsx = false;
+                            boolean sameMonthXlsx = false;
                             if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
                                 String fm = extractMonthFromXlsxName(name);
-                                if (fm != null && fm.compareTo(keepMonth) < 0) {
-                                    olderXlsx = true;
+                                if (fm != null && fm.equals(keepMonth)) {
+                                    sameMonthXlsx = true;
                                 }
                             }
-                            if (sameName || olderXlsx) {
+                            if (sameName || sameMonthXlsx) {
                                 toDelete.add(Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id)));
                             }
                         }
@@ -245,14 +245,14 @@ public class MainActivity extends Activity {
                     for (File f : files) {
                         String name = f.getName();
                         boolean sameName = filename != null && filename.equals(name);
-                        boolean olderXlsx = false;
+                        boolean sameMonthXlsx = false;
                         if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
                             String fm = extractMonthFromXlsxName(name);
-                            if (fm != null && fm.compareTo(keepMonth) < 0) {
-                                olderXlsx = true;
+                            if (fm != null && fm.equals(keepMonth)) {
+                                sameMonthXlsx = true;
                             }
                         }
-                        if (sameName || olderXlsx) {
+                        if (sameName || sameMonthXlsx) {
                             try { f.delete(); } catch (Exception ignored) { }
                         }
                     }
