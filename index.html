@@ -231,6 +231,16 @@ function ImagePreviewModal({ url, blob, filename, onClose }) {
     const [canShareFile, setCanShareFile] = useState(false);
     const [savedMsg, setSavedMsg] = useState("");
     useEffect(() => {
+        const prevBack = window.__truckLogHandleBack;
+        window.__truckLogHandleBack = () => {
+            onClose();
+            return true;
+        };
+        return () => {
+            window.__truckLogHandleBack = prevBack;
+        };
+    }, [onClose]);
+    useEffect(() => {
         try {
             const file = new File([blob], filename, { type: "image/jpeg" });
             setCanShareFile(!!(navigator.canShare && navigator.canShare({ files: [file] })));
@@ -275,7 +285,7 @@ function ImagePreviewModal({ url, blob, filename, onClose }) {
         }
     }
     return (React.createElement("div", { style: {
-            position: "fixed", inset: 0, background: "rgba(20,18,14,0.92)", zIndex: 50,
+            position: "fixed", inset: 0, background: "rgba(20,18,14,0.96)", zIndex: 1200,
             display: "flex", flexDirection: "column", alignItems: "center"
         } },
         React.createElement("div", { style: { width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", flexShrink: 0 } },
@@ -285,7 +295,7 @@ function ImagePreviewModal({ url, blob, filename, onClose }) {
         React.createElement("div", { className: "tl-scroll", style: { flex: 1, width: "100%", overflow: "auto", display: "flex", justifyContent: "center", padding: "0 14px" } },
             React.createElement("img", { src: url, alt: filename, style: { maxWidth: "100%", height: "auto", borderRadius: 10, background: "#fff" } })),
         React.createElement("div", { style: { width: "100%", maxWidth: 480, padding: "14px 16px 22px", flexShrink: 0 } },
-            React.createElement("div", { style: { display: "flex", gap: 8, marginBottom: savedMsg ? 8 : 10 } },
+            React.createElement("div", { style: { display: "flex", gap: 8, marginBottom: 8 } },
                 React.createElement("button", { onClick: handleDownload, style: {
                         flex: 1.4, background: "var(--accent)", color: "#23262A", border: "none", borderRadius: 12,
                         padding: "13px", fontSize: 14.5, fontWeight: 700, cursor: "pointer",
@@ -297,6 +307,11 @@ function ImagePreviewModal({ url, blob, filename, onClose }) {
                         flex: 1, background: "rgba(255,255,255,.14)", color: "#fff", border: "1.5px solid rgba(255,255,255,.35)", borderRadius: 12,
                         padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer"
                     } }, "\uACF5\uC720 / \uC800\uC7A5"))),
+            React.createElement("button", { onClick: onClose, style: {
+                    width: "100%", background: "rgba(255,255,255,.16)", color: "#fff", border: "1.5px solid rgba(255,255,255,.35)",
+                    borderRadius: 12, padding: "12px", fontSize: 14.5, fontWeight: 700, cursor: "pointer",
+                    marginBottom: savedMsg ? 8 : 10
+                } }, "\uC2DC\uD2B8\uB85C \uB3CC\uC544\uAC00\uAE30"),
             savedMsg && (React.createElement("div", { style: { color: "#F2A900", fontSize: 12, textAlign: "center", marginBottom: 8 } }, savedMsg)),
             React.createElement("div", { style: { color: "#CFC9BC", fontSize: 11.5, textAlign: "center", lineHeight: 1.45 } },
                 "\uC800\uC7A5\uC774 \uC548 \uB418\uB294 \uAE30\uAE30\uB294 ",
@@ -391,10 +406,6 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    useEffect(() => {
-        if (onModalChange) onModalChange(Boolean(open && editingId));
-        return () => { if (onModalChange) onModalChange(false); };
-    }, [open, editingId, onModalChange]);
     const [form, setForm] = useState(blankForm());
     function blankForm() {
         return weighed
@@ -463,6 +474,21 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     }
     const totals = (rows || []).reduce((acc, r) => ({ fare: acc.fare + (r.fare || 0), vat: acc.vat + (r.vat || 0), revenue: acc.revenue + (r.revenue || 0) }), { fare: 0, vat: 0, revenue: 0 });
     const [preview, setPreview] = useState(null);
+    useEffect(() => {
+        if (onModalChange) onModalChange(Boolean(open || preview));
+        return () => { if (onModalChange) onModalChange(false); };
+    }, [open, preview, onModalChange]);
+    useEffect(() => {
+        if (!open || preview) return;
+        const prevBack = window.__truckLogHandleBack;
+        window.__truckLogHandleBack = () => {
+            closeForm();
+            return true;
+        };
+        return () => {
+            window.__truckLogHandleBack = prevBack;
+        };
+    }, [open, preview]);
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState(null);
     async function exportImage() {
@@ -671,11 +697,26 @@ function StatChip({ label, value }) {
         React.createElement("div", { className: "tl-mono", style: { fontSize: 16, fontWeight: 700, marginTop: 2 } }, value)));
 }
 /* ---------- Fuel section ---------- */
-function FuelSection({ month, onDataChange }) {
+function FuelSection({ month, onDataChange, onModalChange }) {
     const storeKey = `entries:${month}:fuel`;
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    useEffect(() => {
+        if (onModalChange) onModalChange(Boolean(open));
+        return () => { if (onModalChange) onModalChange(false); };
+    }, [open, onModalChange]);
+    useEffect(() => {
+        if (!open) return;
+        const prevBack = window.__truckLogHandleBack;
+        window.__truckLogHandleBack = () => {
+            closeForm();
+            return true;
+        };
+        return () => {
+            window.__truckLogHandleBack = prevBack;
+        };
+    }, [open]);
     const blank = { date: "", dieselLiters: "", dieselAmount: "", subsidy: "", discount: "", ureaLiters: "", ureaAmount: "", note: "" };
     const [form, setForm] = useState(blank);
     useEffect(() => {
@@ -831,11 +872,26 @@ function FuelSection({ month, onDataChange }) {
                     r.note)))))));
 }
 /* ---------- Maintenance section ---------- */
-function MaintenanceSection({ month, onDataChange }) {
+function MaintenanceSection({ month, onDataChange, onModalChange }) {
     const storeKey = `entries:${month}:maintenance`;
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    useEffect(() => {
+        if (onModalChange) onModalChange(Boolean(open));
+        return () => { if (onModalChange) onModalChange(false); };
+    }, [open, onModalChange]);
+    useEffect(() => {
+        if (!open) return;
+        const prevBack = window.__truckLogHandleBack;
+        window.__truckLogHandleBack = () => {
+            closeForm();
+            return true;
+        };
+        return () => {
+            window.__truckLogHandleBack = prevBack;
+        };
+    }, [open]);
     const blank = { date: "", item: "", mileage: "", amount: "", note: "" };
     const [form, setForm] = useState(blank);
     useEffect(() => {
@@ -1636,8 +1692,14 @@ function TruckLogApp() {
     }
     const [showExitHelp, setShowExitHelp] = useState(false);
     function handleAppExit() {
-        setShowExitHelp(true);
         stopOpenAudio();
+        if (window.AndroidBackup && typeof window.AndroidBackup.exitApp === "function") {
+            try {
+                window.AndroidBackup.exitApp();
+                return;
+            } catch (e) { /* fallback */ }
+        }
+        setShowExitHelp(true);
         // 팝업이 뜬 직후 실제 종료를 시도. 스크립트로 연 창이 아니면 브라우저가 막지만,
         // PWA(홈 화면 추가) 등 허용되는 환경에서는 여기서 바로 닫힘
         setTimeout(() => {
@@ -1740,8 +1802,8 @@ function TruckLogApp() {
                 tab === "hwanbong" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "hwanbong", label: "\uD658\uBD09", color: "var(--steel)", weighed: false, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "gocheol" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "gocheol", label: "\uACE0\uCCA0", color: "#8C6A3F", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "shredder" && React.createElement(TransportSection, { key: `${month}:${dataVersion}`,  catKey: "shredder", label: "\uC288\uB808\uB354", color: "#5B4B8A", weighed: true, month: month, truckNumber: truckNumber, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
-                tab === "fuel" && React.createElement(FuelSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals }),
-                tab === "maintenance" && React.createElement(MaintenanceSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals }),
+                tab === "fuel" && React.createElement(FuelSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
+                tab === "maintenance" && React.createElement(MaintenanceSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "settlement" && totals && React.createElement(SettlementSection, { key: `${month}:${dataVersion}`,  month: month, totals: totals, truckNumber: truckNumber, onNavigate: goToTab }),
                 tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"))),
         tab !== "home" && !editModalOpen && (React.createElement("div", { style: {

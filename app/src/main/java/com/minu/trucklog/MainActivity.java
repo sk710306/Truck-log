@@ -262,14 +262,39 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "(function(){ return (window.__truckLogHandleBack && window.__truckLogHandleBack()) ? 'HANDLED' : 'PASS'; })();",
+                value -> {
+                    if (value != null && value.contains("HANDLED")) {
+                        return;
+                    }
+                    runOnUiThread(() -> {
+                        if (webView != null && webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            MainActivity.super.onBackPressed();
+                        }
+                    });
+                }
+            );
+            return;
         }
+        super.onBackPressed();
     }
 
     public class BackupBridge {
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    finishAndRemoveTask();
+                } else {
+                    finish();
+                }
+            });
+        }
+
         @JavascriptInterface
         public String getBackupFolderLabel() {
             return getPrefs().getString(KEY_TREE_LABEL, "");
