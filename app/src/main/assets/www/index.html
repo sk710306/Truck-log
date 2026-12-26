@@ -366,6 +366,31 @@ const inputStyle = {
     boxSizing: "border-box",
     display: "block",
 };
+function MonthDayDateInput({ value, onChange }) {
+    const ref = useRef(null);
+    const label = (() => {
+        const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        return m ? `${Number(m[2])}/${Number(m[3])}` : "날짜 선택";
+    })();
+    return React.createElement("div", {
+        onClick: () => {
+            const el = ref.current;
+            if (!el) return;
+            try { if (typeof el.showPicker === "function") el.showPicker(); else el.click(); }
+            catch (e) { el.focus(); el.click(); }
+        },
+        style: { ...inputStyle, position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", minHeight: 38, color: value ? "var(--ink)" : "#9A9486", userSelect: "none" }
+    },
+        React.createElement("span", { className: "tl-mono", style: { fontWeight: value ? 700 : 500 } }, label),
+        React.createElement("span", { style: { fontSize: 13, opacity: 0.65 } }, "\u{1F4C5}"),
+        React.createElement("input", {
+            ref,
+            type: "date",
+            value: value || "",
+            onChange,
+            style: { position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer", border: "none", padding: 0, margin: 0 }
+        }));
+}
 function TextInput(props) {
     return React.createElement("input", { ...props, style: { ...inputStyle, ...(props.style || {}) } });
 }
@@ -585,7 +610,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                     React.createElement(X, { size: 20 }))),
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10 } },
                 React.createElement(Field, { label: "\uC77C\uC790" },
-                    React.createElement(TextInput, { type: "date", value: form.date, onChange: (e) => setForm({ ...form, date: e.target.value }) })),
+                    React.createElement(MonthDayDateInput, { value: form.date, onChange: (e) => setForm({ ...form, date: e.target.value }) })),
                 React.createElement(Field, { label: "\uAC70\uB798\uCC98" },
                     React.createElement(TextInput, { value: form.client, onChange: (e) => setForm({ ...form, client: e.target.value }), placeholder: "\uAC70\uB798\uCC98\uBA85" })),
                 React.createElement(Field, { label: "\uCD9C\uBC1C\uC9C0" },
