@@ -42,7 +42,7 @@ const X = makeIcon("\u2715");
 const Check = makeIcon("\u2713");
 const Home = makeIcon("\u{1F3E0}");
 /* ---------------------------------------------------------
-   5860 차량 월 운행 일보
+   2041 차량 월 운행 일보
    탭: 환봉 / 고철 / 슈레더 / 연료 / 정비 / 결산
    저장: window.storage (기기별 개인 데이터, month 단위 키)
 --------------------------------------------------------- */
@@ -523,14 +523,14 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                     { label: "비고", width: 150, get: (r) => r.note, align: "left" },
                 ];
             const { blob, dataUrl } = await renderTableToBlob({
-                title: `${truckNumber || "5860"} 차량 · ${label} 운행 일보`,
+                title: `${truckNumber || "2041"} 차량 · ${label} 운행 일보`,
                 subtitle: monthLabel(month),
                 headerColor: color,
                 cols,
                 rows,
-                footerNote: `총 ${rows.length}건 · ${truckNumber || "5860"} 차량 운행 일보`,
+                footerNote: `총 ${rows.length}건 · ${truckNumber || "2041"} 차량 운행 일보`,
             });
-            setPreview({ url: dataUrl, blob, filename: `작업일지_${label}_${month}_${truckNumber || "5860"}.jpg` });
+            setPreview({ url: dataUrl, blob, filename: `작업일지_${label}_${month}_${truckNumber || "2041"}.jpg` });
         }
         catch (e) {
             console.error("이미지 생성 실패", e);
@@ -1374,7 +1374,7 @@ function buildMonthXlsxBytes(month, truckNumber) {
         }
         sheetData += `<row r="${r + 1}">${cells}</row>`;
     }
-    const sheetTitle = `${month}_${truckNumber || "5860"}`.slice(0, 31).replace(/[\/?*\[\]:]/g, "-");
+    const sheetTitle = `${month}_${truckNumber || "2041"}`.slice(0, 31).replace(/[\/?*\[\]:]/g, "-");
     const entries = [
         { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
         { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
@@ -1416,10 +1416,23 @@ function autoSaveMonthXlsx(month, truckNumber) {
         if (!window.AndroidBackup || typeof window.AndroidBackup.saveBytesOverwrite !== "function") return;
         const m = month || "";
         if (!/^\d{4}-\d{2}$/.test(m)) return;
-        const bytes = buildMonthXlsxBytes(m, truckNumber);
-        const filename = `작업일지_${m}_${truckNumber || "5860"}.xlsx`;
+        const tn = truckNumber || "2041";
+        const bytes = buildMonthXlsxBytes(m, tn);
+        const filename = `작업일지_${m}_${tn}.xlsx`;
         const b64 = __bytesToBase64(bytes);
         window.AndroidBackup.saveBytesOverwrite(filename, b64, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", m);
+        if (typeof window.AndroidBackup.saveText === "function") {
+            const backupObj = { app: "truck-log", version: 1, exportedAt: new Date().toISOString(), data: {} };
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && (k.startsWith("entries:") || k.startsWith("settlement:") || k.startsWith("settings:"))) {
+                    backupObj.data[k] = localStorage.getItem(k);
+                }
+            }
+            const jsonText = JSON.stringify(backupObj, null, 2);
+            const jsonName = `작업일지_백업_${m}_${tn}.json`;
+            window.AndroidBackup.saveText(jsonName, jsonText, "application/json");
+        }
     } catch (e) { /* silent auto-save */ }
 }
 function scheduleAutoSaveXlsx(month, truckNumber) {
@@ -1785,7 +1798,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     function handleExportXlsx() {
         try {
             const bytes = buildMonthXlsxBytes(month, truckNumber);
-            const filename = `작업일지_${month}_${truckNumber || "5860"}.xlsx`;
+            const filename = `작업일지_${month}_${truckNumber || "2041"}.xlsx`;
             const res = exportBytesOverwriteHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", month);
             if (onDataChange) onDataChange();
             setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
@@ -1795,7 +1808,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     }
     function handleExportCsv() {
         const csv = buildMonthCsv(month, truckNumber);
-        const filename = `작업일지_${month}_${truckNumber || "5860"}.csv`;
+        const filename = `작업일지_${month}_${truckNumber || "2041"}.csv`;
         const res = exportFileHelper(csv, filename, "text/csv;charset=utf-8");
         if (onDataChange) onDataChange();
         setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} CSV 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
@@ -1870,14 +1883,14 @@ function TruckLogApp() {
     const [editingTruck, setEditingTruck] = useState(false);
     const [truckDraft, setTruckDraft] = useState("");
     useEffect(() => {
-        storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v));
+        storageGet("settings:truckNumber", "2041").then((v) => setTruckNumber(v));
     }, []);
     function startEditTruck() {
         setTruckDraft(truckNumber || "");
         setEditingTruck(true);
     }
     async function saveTruckNumber() {
-        const val = (truckDraft || "").trim() || "5860";
+        const val = (truckDraft || "").trim() || "2041";
         setTruckNumber(val);
         await storageSet("settings:truckNumber", val);
         setEditingTruck(false);
@@ -1992,7 +2005,7 @@ function TruckLogApp() {
     }, [month, truckNumber]);
     useEffect(() => {
         refreshTotals();
-        storageGet("settings:truckNumber", "5860").then((v) => setTruckNumber(v));
+        storageGet("settings:truckNumber", "2041").then((v) => setTruckNumber(v));
     }, [tab, month, dataVersion, refreshTotals]);
     const activeTab = TABS.find((t) => t.key === tab);
     return (React.createElement("div", { className: "tlapp", style: { minHeight: "100vh", display: "flex", flexDirection: "column", maxWidth: 480, margin: "0 auto", position: "relative" } },
