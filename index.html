@@ -410,7 +410,9 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     function blankForm() {
         const defaults = catKey === "shredder"
             ? { from: "이천", to: "군산", client: "인선모터스", item: "슈레더" }
-            : { from: "", to: "", client: "", item: "" };
+            : (catKey === "hwanbong"
+                ? { from: "군산", to: "", client: "", item: "" }
+                : { from: "", to: "", client: "", item: "" });
         return weighed
             ? { date: "", ...defaults, deliverWeight: "", lossWeight: "", note: "", fare: "" }
             : { date: "", ...defaults, weight: "", note: "", fare: "" };
