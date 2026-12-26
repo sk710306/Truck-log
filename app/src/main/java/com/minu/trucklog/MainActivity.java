@@ -626,7 +626,7 @@ public class MainActivity extends Activity {
                                 long mod = c.getLong(2);
                                 if (name != null) {
                                     String lower = name.toLowerCase();
-                                    if (lower.endsWith(".xlsx") || lower.endsWith(".json") || lower.endsWith(".csv")) {
+                                    if (lower.endsWith(".xlsx") || lower.endsWith(".json")) {
                                         Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
                                         JSONObject obj = new JSONObject();
                                         obj.put("name", name);
@@ -650,8 +650,8 @@ public class MainActivity extends Activity {
                         MediaStore.Downloads.DATE_MODIFIED,
                         MediaStore.Downloads.RELATIVE_PATH
                     };
-                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
-                    String[] args = new String[]{ "%.xlsx", "%.json", "%.csv" };
+                    String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                    String[] args = new String[]{ "%.xlsx", "%.json" };
                     try (Cursor c = resolver.query(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                         projection,

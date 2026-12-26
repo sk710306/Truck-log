@@ -453,6 +453,8 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
         const base = editingId ? (rows || []).filter((r) => r.id !== editingId) : (rows || []);
         const next = [...base, entry].sort((a, b) => (a.date > b.date ? 1 : -1));
         await persist(next);
+        if (typeof window.__truckLogAutoSaveXlsx === "function") window.__truckLogAutoSaveXlsx();
+        showToast(editingId ? "수정·자동 저장 완료" : "저장·자동 저장 완료");
         closeForm();
     }
     function startEdit(row) {
@@ -747,6 +749,8 @@ function FuelSection({ month, onDataChange, onModalChange }) {
         const base = editingId ? (rows || []).filter((r) => r.id !== editingId) : (rows || []);
         const next = [...base, entry].sort((a, b) => (a.date > b.date ? 1 : -1));
         await persist(next);
+        if (typeof window.__truckLogAutoSaveXlsx === "function") window.__truckLogAutoSaveXlsx();
+        showToast(editingId ? "수정·자동 저장 완료" : "저장·자동 저장 완료");
         closeForm();
     }
     function startEdit(row) {
@@ -908,6 +912,8 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
         const base = editingId ? (rows || []).filter((r) => r.id !== editingId) : (rows || []);
         const next = [...base, entry].sort((a, b) => (a.date > b.date ? 1 : -1));
         await persist(next);
+        if (typeof window.__truckLogAutoSaveXlsx === "function") window.__truckLogAutoSaveXlsx();
+        showToast(editingId ? "수정·자동 저장 완료" : "저장·자동 저장 완료");
         closeForm();
     }
     function startEdit(row) {
@@ -1676,7 +1682,11 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                 return;
             }
             const lowerName = String(filename || "").toLowerCase();
-            if (lowerName.endsWith(".csv") || lowerName.endsWith(".xlsx") || clean.startsWith("구분,일자,")) {
+            if (lowerName.endsWith(".csv")) {
+                setIoMsg("CSV 불러오기는 지원하지 않아요. (.xlsx / .json 사용)");
+                return;
+            }
+            if (lowerName.endsWith(".xlsx")) {
                 const fnMonth = (String(filename || "").match(/(\d{4}-\d{2})/) || [])[1] || month;
                 const res = restoreCsvIntoStorage(clean, fnMonth);
                 if (onDataChange) onDataChange(res.latestMonth);
@@ -1723,7 +1733,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             const arr = JSON.parse(raw || "[]");
             if (!Array.isArray(arr) || arr.length === 0) {
                 setBackupList([]);
-                setIoMsg("이 폴더에 .xlsx / .json / .csv 백업 파일이 없어요.");
+                setIoMsg("이 폴더에 .xlsx / .json 백업 파일이 없어요.");
             } else {
                 setBackupList(arr);
                 setIoMsg(`백업 파일 ${arr.length}개를 찾았어요. 탭해서 불러오세요.`);
@@ -1834,8 +1844,8 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                 }, style: {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                } }, "백업 파일 불러오기 (.xlsx / .json / .csv)"),
-            React.createElement("input", { ref: fileInputRef, type: "file", accept: "*/*", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
+                } }, "백업 파일 불러오기 (.xlsx / .json)"),
+            React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg))));
 }
 /* ---------- Root App ---------- */
