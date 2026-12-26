@@ -408,9 +408,12 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState(blankForm());
     function blankForm() {
+        const defaults = catKey === "shredder"
+            ? { from: "이천", to: "군산", client: "인선모터스", item: "슈레더" }
+            : { from: "", to: "", client: "", item: "" };
         return weighed
-            ? { date: "", from: "", to: "", client: "", item: "", deliverWeight: "", lossWeight: "", note: "", fare: "" }
-            : { date: "", from: "", to: "", client: "", item: "", weight: "", note: "", fare: "" };
+            ? { date: "", ...defaults, deliverWeight: "", lossWeight: "", note: "", fare: "" }
+            : { date: "", ...defaults, weight: "", note: "", fare: "" };
     }
     useEffect(() => {
         let live = true;
