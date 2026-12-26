@@ -1757,20 +1757,11 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                             background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
                             padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "기본 경로"))),
-            React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "데이터 백업 · 복원"),
+            React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "엑셀 저장 · 복원"),
             React.createElement("button", { onClick: handleExportXlsx, style: {
                     background: "#1E6F46", color: "#fff", border: "none", borderRadius: 10,
                     padding: "12px 10px", fontSize: 13.5, fontWeight: 800, cursor: "pointer"
                 } }, "엑셀(.xlsx) 저장"),
-            React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
-                React.createElement("button", { onClick: handleExportCsv, style: {
-                        background: "#2C7A54", color: "#fff", border: "none", borderRadius: 10,
-                        padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    } }, "CSV 저장"),
-                React.createElement("button", { onClick: handleExportJson, style: {
-                        background: "#3E5C76", color: "#fff", border: "none", borderRadius: 10,
-                        padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    } }, "백업 저장 (.json)")),
             hasNativeBackup && React.createElement("button", { onClick: handleOpenBackupList, style: {
                     background: "#EEF4F9", color: "#2D475E", border: "1.5px solid #C5D5E4", borderRadius: 10,
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
