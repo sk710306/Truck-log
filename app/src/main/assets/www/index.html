@@ -1220,6 +1220,171 @@ function csvEscape(v) {
     const s = String(v ?? "");
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
+function __xlsxCrc32(bytes) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let j = 0; j < 8; j++) {
+            crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+        }
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function __xlsxZipStore(entries) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    const u16 = (v) => [v & 0xFF, (v >>> 8) & 0xFF];
+    const u32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
+    for (const e of entries) {
+        const nameBytes = enc.encode(e.name);
+        const dataBytes = typeof e.data === "string" ? enc.encode(e.data) : e.data;
+        const crc = __xlsxCrc32(dataBytes);
+        const len = dataBytes.length;
+        const local = new Uint8Array([
+            0x50,0x4B,0x03,0x04, 20,0, 0,8, 0,0, 0,0,0,0,
+            ...u32(crc), ...u32(len), ...u32(len),
+            ...u16(nameBytes.length), 0,0
+        ]);
+        parts.push(local, nameBytes, dataBytes);
+        const cd = new Uint8Array([
+            0x50,0x4B,0x01,0x02, 20,0, 20,0, 0,8, 0,0, 0,0,0,0,
+            ...u32(crc), ...u32(len), ...u32(len),
+            ...u16(nameBytes.length), 0,0, 0,0, 0,0, 0,0, 0,0,0,0,
+            ...u32(offset)
+        ]);
+        central.push(cd, nameBytes);
+        offset += local.length + nameBytes.length + dataBytes.length;
+    }
+    let cdSize = 0;
+    for (const c of central) cdSize += c.length;
+    const end = new Uint8Array([
+        0x50,0x4B,0x05,0x06, 0,0, 0,0,
+        ...u16(entries.length), ...u16(entries.length),
+        ...u32(cdSize), ...u32(offset), 0,0
+    ]);
+    const total = offset + cdSize + end.length;
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const p of parts) { out.set(p, pos); pos += p.length; }
+    for (const c of central) { out.set(c, pos); pos += c.length; }
+    out.set(end, pos);
+    return out;
+}
+function __xlsxXmlEsc(v) {
+    return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+}
+function __xlsxColName(idx) {
+    let s = "";
+    let n = idx + 1;
+    while (n > 0) {
+        const m = (n - 1) % 26;
+        s = String.fromCharCode(65 + m) + s;
+        n = Math.floor((n - 1) / 26);
+    }
+    return s;
+}
+function __bytesToBase64(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+}
+function buildMonthXlsxBytes(month, truckNumber) {
+    const headers = ["구분", "일자", "출발지", "도착지", "업체명", "품목/내역", "상차중량(kg)", "감량(kg)", "납품중량(kg)", "중량(kg)", "운임/금액(원)", "부가세(원)", "매출/합계(원)", "비고"];
+    const rows = [headers];
+    const cats = [
+        ["hwanbong", "환봉"],
+        ["gocheol", "고철"],
+        ["shredder", "슈레더"],
+    ];
+    for (const [key, label] of cats) {
+        const recs = loadList(`records:${key}:${month}`, []);
+        for (const r of recs) {
+            const freight = Number(r.freight) || 0;
+            const vat = Number(r.vat) || 0;
+            const loss = r.lossWeight === "" || r.lossWeight == null ? "" : (Number(r.lossWeight) || 0);
+            const loadW = r.loadWeight === "" || r.loadWeight == null ? "" : (Number(r.loadWeight) || 0);
+            const delW = r.deliveryWeight === "" || r.deliveryWeight == null ? "" : (Number(r.deliveryWeight) || 0);
+            const w = r.weight === "" || r.weight == null ? "" : (Number(r.weight) || 0);
+            rows.push([
+                label, r.date || "", r.origin || "", r.destination || "", r.company || "",
+                label === "환봉" ? (r.item || "") : "",
+                loadW, loss, delW, w,
+                freight, vat, freight + vat, r.note || ""
+            ]);
+        }
+    }
+    const fuels = loadList(`fuel:${month}`, []);
+    for (const r of fuels) {
+        rows.push(["주유", r.date || "", "", "", r.station || "", "", "", "", "", "", Number(r.amount) || 0, 0, Number(r.amount) || 0, r.note || ""]);
+    }
+    const maints = loadList(`maint:${month}`, []);
+    for (const r of maints) {
+        rows.push(["정비", r.date || "", "", "", "", r.item || "", "", "", "", "", Number(r.amount) || 0, 0, Number(r.amount) || 0, r.note || ""]);
+    }
+    const widths = [10, 12, 16, 16, 18, 16, 13, 10, 13, 12, 14, 12, 14, 24];
+    const colsXml = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+    let sheetData = "";
+    for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        let cells = "";
+        for (let c = 0; c < row.length; c++) {
+            const ref = __xlsxColName(c) + (r + 1);
+            const val = row[c];
+            if (r === 0) {
+                cells += `<c r="${ref}" t="inlineStr" s="1"><is><t>${__xlsxXmlEsc(val)}</t></is></c>`;
+            } else if (typeof val === "number" && Number.isFinite(val)) {
+                cells += `<c r="${ref}" s="2"><v>${val}</v></c>`;
+            } else {
+                cells += `<c r="${ref}" t="inlineStr"><is><t>${__xlsxXmlEsc(val)}</t></is></c>`;
+            }
+        }
+        sheetData += `<row r="${r + 1}">${cells}</row>`;
+    }
+    const sheetTitle = `${month}_${truckNumber || "5860"}`.slice(0, 31).replace(/[\/?*\[\]:]/g, "-");
+    const entries = [
+        { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+        { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+        { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${__xlsxXmlEsc(sheetTitle)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+        { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+        { name: "xl/styles.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Malgun Gothic"/></font><font><b/><sz val="11"/><color rgb="FF1F2937"/><name val="Malgun Gothic"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F0EA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs></styleSheet>` },
+        { name: "xl/worksheets/sheet1.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${colsXml}</cols><sheetData>${sheetData}</sheetData></worksheet>` },
+    ];
+    return __xlsxZipStore(entries);
+}
+function exportBytesHelper(bytes, filename, mimeType) {
+    try {
+        if (window.AndroidBackup && typeof window.AndroidBackup.saveBytesBase64 === "function") {
+            const b64 = __bytesToBase64(bytes);
+            const res = window.AndroidBackup.saveBytesBase64(filename, b64, mimeType || "application/octet-stream");
+            if (typeof res === "string" && res.startsWith("OK:")) return { ok: true, path: res.slice(3) };
+            return { ok: false, error: res };
+        }
+    } catch (e) { }
+    try {
+        const blob = new Blob([bytes], { type: mimeType || "application/octet-stream" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return { ok: true };
+    } catch (e) {
+        return { ok: false };
+    }
+}
 function buildMonthCsv(month, truckNumber) {
     const lines = [];
     const safeRead = (k, fb) => {
@@ -1544,12 +1709,23 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             setIoMsg("백업 중 오류가 발생했어요.");
         }
     }
+    function handleExportXlsx() {
+        try {
+            const bytes = buildMonthXlsxBytes(month, truckNumber);
+            const filename = `작업일지_${month}_${truckNumber || "5860"}.xlsx`;
+            const res = exportBytesHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            if (onDataChange) onDataChange();
+            setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
+        } catch (e) {
+            setIoMsg("엑셀(.xlsx) 저장 중 오류가 발생했어요.");
+        }
+    }
     function handleExportCsv() {
         const csv = buildMonthCsv(month, truckNumber);
         const filename = `작업일지_${month}_${truckNumber || "5860"}.csv`;
         const res = exportFileHelper(csv, filename, "text/csv;charset=utf-8");
         if (onDataChange) onDataChange();
-        setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(CSV) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
+        setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} CSV 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
     }
     function handleImportFile(e) {
         const file = e.target.files && e.target.files[0];
@@ -1582,11 +1758,15 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                             padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "기본 경로"))),
             React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "데이터 백업 · 복원"),
+            React.createElement("button", { onClick: handleExportXlsx, style: {
+                    background: "#1E6F46", color: "#fff", border: "none", borderRadius: 10,
+                    padding: "12px 10px", fontSize: 13.5, fontWeight: 800, cursor: "pointer"
+                } }, "엑셀(.xlsx) 저장"),
             React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
                 React.createElement("button", { onClick: handleExportCsv, style: {
                         background: "#2C7A54", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    } }, "엑셀(CSV) 저장"),
+                    } }, "CSV 저장"),
                 React.createElement("button", { onClick: handleExportJson, style: {
                         background: "#3E5C76", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"

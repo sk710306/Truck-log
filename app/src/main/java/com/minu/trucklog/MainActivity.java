@@ -473,6 +473,50 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String saveBytesBase64(String filename, String dataUrlOrBase64, String mimeType) {
+            try {
+                String b64 = dataUrlOrBase64;
+                int comma = b64.indexOf(',');
+                if (comma >= 0) {
+                    b64 = b64.substring(comma + 1);
+                }
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                String mime = mimeType != null ? mimeType : "application/octet-stream";
+                Uri treeUri = getSavedTreeUri();
+                if (treeUri != null) {
+                    String treeRes = writeBytesToTree(treeUri, filename, mime, bytes);
+                    if (treeRes != null) return treeRes;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                    values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "ERR:insert_failed";
+                    try (OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) return "ERR:open_failed";
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    return "OK:Download/" + SUB_FOLDER + "/" + filename;
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
+                    File f = new File(dir, filename);
+                    try (FileOutputStream out = new FileOutputStream(f)) {
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    return "OK:" + f.getAbsolutePath();
+                }
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
         public String saveImageBase64(String filename, String dataUrlOrBase64) {
             try {
                 String b64 = dataUrlOrBase64;
