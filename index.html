@@ -828,7 +828,10 @@ function FuelSection({ month, onDataChange, onModalChange }) {
             } },
             React.createElement(Plus, { size: 18 }),
             " \uC8FC\uC720 \uAE30\uB85D \uCD94\uAC00")),
-        open && (React.createElement("div", { className: "tl-rise", style: { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
+        open && (() => {
+            const formCard = React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: editingId
+                    ? { width: "100%", maxWidth: 440, maxHeight: "calc(100dvh - 32px)", overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", touchAction: "pan-y", margin: "auto 0", background: "#fff", border: "2px solid var(--rust)", borderRadius: 16, padding: "16px 16px 24px", boxShadow: "0 18px 42px rgba(0,0,0,0.28)" }
+                    : { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
                 React.createElement("span", { className: "tl-display", style: { fontSize: 15 } }, editingId ? "주유 기록 수정" : "새 주유 기록"),
                 React.createElement("button", { onClick: closeForm, style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)" } },
@@ -862,7 +865,11 @@ function FuelSection({ month, onDataChange, onModalChange }) {
                     } },
                     React.createElement(Check, { size: 16 }),
                     " ",
-                    editingId ? "수정 완료" : "저장")))),
+                    editingId ? "수정 완료" : "저장")));
+            return editingId
+                ? React.createElement("div", { onClick: closeForm, style: { position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "16px 12px", overflowY: "auto", WebkitOverflowScrolling: "touch" } }, formCard)
+                : formCard;
+        })(),
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             rows === null && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 20 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"),
             rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC8FC\uC720 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
@@ -978,7 +985,10 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
             } },
             React.createElement(Plus, { size: 18 }),
             " \uC815\uBE44 \uAE30\uB85D \uCD94\uAC00")),
-        open && (React.createElement("div", { className: "tl-rise", style: { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
+        open && (() => {
+            const formCard = React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: editingId
+                    ? { width: "100%", maxWidth: 440, maxHeight: "calc(100dvh - 32px)", overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", touchAction: "pan-y", margin: "auto 0", background: "#fff", border: "2px solid var(--green)", borderRadius: 16, padding: "16px 16px 24px", boxShadow: "0 18px 42px rgba(0,0,0,0.28)" }
+                    : { background: "#fff", border: "1.5px solid var(--line)", borderRadius: 14, padding: 14 } },
             React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
                 React.createElement("span", { className: "tl-display", style: { fontSize: 15 } }, editingId ? "정비 기록 수정" : "새 정비 기록"),
                 React.createElement("button", { onClick: closeForm, style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)" } },
@@ -1006,7 +1016,11 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
                     } },
                     React.createElement(Check, { size: 16 }),
                     " ",
-                    editingId ? "수정 완료" : "저장")))),
+                    editingId ? "수정 완료" : "저장")));
+            return editingId
+                ? React.createElement("div", { onClick: closeForm, style: { position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "16px 12px", overflowY: "auto", WebkitOverflowScrolling: "touch" } }, formCard)
+                : formCard;
+        })(),
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             rows === null && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 20 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"),
             rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC815\uBE44 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
