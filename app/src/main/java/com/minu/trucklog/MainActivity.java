@@ -829,7 +829,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.77");
+        root.put("version", "1.0.78");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1004,15 +1004,31 @@ public class MainActivity extends Activity {
                 } else if (data.getData() != null) {
                     uris.add(data.getData());
                 }
+                final JSONArray batch = new JSONArray();
                 for (Uri fileUri : uris) {
                     String name = getDisplayName(fileUri);
+                    JSONObject item = new JSONObject();
                     try {
                         String text = readUriUtf8(fileUri);
-                        notifyDirectRestore("OK", name, text);
+                        item.put("status", "OK");
+                        item.put("filename", name != null ? name : "");
+                        item.put("content", text != null ? text : "");
                     } catch (Exception e) {
-                        notifyDirectRestore("ERR", name, e.getMessage() != null ? e.getMessage() : "read_failed");
+                        try {
+                            item.put("status", "ERR");
+                            item.put("filename", name != null ? name : "");
+                            item.put("content", e.getMessage() != null ? e.getMessage() : "read_failed");
+                        } catch (Exception ignored) { }
                     }
+                    batch.put(item);
                 }
+                final String batchJson = batch.toString();
+                runOnUiThread(() -> {
+                    webView.evaluateJavascript(
+                        "window.__onNativeBackupFilesRead && window.__onNativeBackupFilesRead(" + JSONObject.quote(batchJson) + ");",
+                        null
+                    );
+                });
             }
             return;
         }

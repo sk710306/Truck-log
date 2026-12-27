@@ -2012,17 +2012,50 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                 setIoMsg(`파일 읽기 실패(${filename || "선택 파일"}): ${content || "오류"}`);
             }
         };
+        window.__onNativeBackupFilesRead = (batchJsonStr) => {
+            try {
+                const list = JSON.parse(batchJsonStr || "[]");
+                if (!Array.isArray(list) || list.length === 0) return;
+                if (list.length === 1) {
+                    const f = list[0];
+                    if (f.status === "OK") restoreJsonText(f.content, f.filename);
+                    else setIoMsg(`파일 읽기 실패(${f.filename || "선택 파일"}): ${f.content || "오류"}`);
+                    return;
+                }
+                let okCnt = 0;
+                let errNames = [];
+                let latestM = null;
+                for (const f of list) {
+                    if (f.status === "OK") {
+                        const r = restoreJsonText(f.content, f.filename, true);
+                        if (r && r.ok) {
+                            okCnt++;
+                            if (r.latestMonth && (!latestM || r.latestMonth > latestM)) latestM = r.latestMonth;
+                        } else {
+                            errNames.push(f.filename || "파일");
+                        }
+                    } else {
+                        errNames.push(f.filename || "파일");
+                    }
+                }
+                if (okCnt > 0 && onDataChange) onDataChange(latestM);
+                setIoMsg(`총 ${list.length}개 중 ${okCnt}개 파일 일괄 복원 완료!${errNames.length ? " (실패: " + errNames.join(", ") + ")" : ""}${latestM ? " · " + monthLabel(latestM) + " 이동" : ""}`);
+            } catch (e) {
+                setIoMsg("다중 파일 복원 오류: " + (e && e.message ? e.message : e));
+            }
+        };
         return () => {
             if (window.__onBackupFolderPicked) delete window.__onBackupFolderPicked;
             if (window.__onNativeBackupFileRead) delete window.__onNativeBackupFileRead;
+            if (window.__onNativeBackupFilesRead) delete window.__onNativeBackupFilesRead;
         };
     }, [hasNativeBackup, month, onDataChange]);
-    function restoreJsonText(rawText, filename) {
+    function restoreJsonText(rawText, filename, silentBatch) {
         try {
             const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
             if (!clean) {
-                setIoMsg(`선택한 파일(${filename || "백업"})이 비어 있어요.`);
-                return;
+                if (!silentBatch) setIoMsg(`선택한 파일(${filename || "백업"})이 비어 있어요.`);
+                return { ok: false };
             }
             const lowerName = String(filename || "").toLowerCase();
             if (lowerName.endsWith(".csv")) {
@@ -2032,13 +2065,15 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             if (lowerName.endsWith(".xlsx") && !clean.startsWith("{")) {
                 const fnMonth = (String(filename || "").match(/(\d{4}-\d{2})/) || [])[1] || month;
                 const res = restoreCsvIntoStorage(clean, fnMonth);
-                if (onDataChange) onDataChange(res.latestMonth);
-                if (res.count > 0) {
-                    setIoMsg(`${filename ? filename + " · " : ""}엑셀(CSV) ${res.count}건 복원 완료!${res.latestMonth ? " (" + monthLabel(res.latestMonth) + " 이동)" : ""}`);
-                } else {
-                    setIoMsg(res.error || "엑셀(CSV)에서 복원할 운행 기록을 찾지 못했어요.");
+                if (!silentBatch && onDataChange) onDataChange(res.latestMonth);
+                if (!silentBatch) {
+                    if (res.count > 0) {
+                        setIoMsg(`${filename ? filename + " · " : ""}엑셀(CSV) ${res.count}건 복원 완료!${res.latestMonth ? " (" + monthLabel(res.latestMonth) + " 이동)" : ""}`);
+                    } else {
+                        setIoMsg(res.error || "엑셀(CSV)에서 복원할 운행 기록을 찾지 못했어요.");
+                    }
                 }
-                return;
+                return { ok: res.count > 0, latestMonth: res.latestMonth };
             }
             const parsed = JSON.parse(clean);
             const data = parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
@@ -2057,12 +2092,16 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     if (m && (!latestMonth || m[1] > latestMonth)) latestMonth = m[1];
                 }
             }
-            if (onDataChange) onDataChange(latestMonth);
+            if (!silentBatch && onDataChange) onDataChange(latestMonth);
             if (count > 0) {
-                setIoMsg(`${filename ? filename + " · " : ""}${count}개 항목 복원 완료!${latestMonth ? " (" + monthLabel(latestMonth) + " 이동)" : ""}`);
+                if (!silentBatch) setIoMsg(`${filename ? filename + " · " : ""}${count}개 항목 복원 완료!${latestMonth ? " (" + monthLabel(latestMonth) + " 이동)" : ""}`);
+                return { ok: true, latestMonth, count };
             } else {
-                const sampleKeys = Object.keys(data).slice(0, 4).join(", ") || "없음";
-                setIoMsg(`복원할 운행 기록을 찾지 못했어요. (파일 내 키: ${sampleKeys})`);
+                if (!silentBatch) {
+                    const sampleKeys = Object.keys(data).slice(0, 4).join(", ") || "없음";
+                    setIoMsg(`복원할 운행 기록을 찾지 못했어요. (파일 내 키: ${sampleKeys})`);
+                }
+                return { ok: false, latestMonth: null, count: 0 };
             }
         }
         catch (err) {
