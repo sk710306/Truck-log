@@ -823,12 +823,12 @@ function FuelSection({ month, onDataChange, onModalChange }) {
             closeForm();
     }
     const t = (rows || []).reduce((acc, r) => ({
-        dieselLiters: acc.dieselLiters + r.dieselLiters,
-        dieselAmount: acc.dieselAmount + r.dieselAmount,
-        subsidy: acc.subsidy + r.subsidy,
-        discount: acc.discount + r.discount,
-        ureaLiters: acc.ureaLiters + r.ureaLiters,
-        ureaAmount: acc.ureaAmount + r.ureaAmount,
+        dieselLiters: acc.dieselLiters + (Number(r.dieselLiters) || 0),
+        dieselAmount: acc.dieselAmount + (Number(r.dieselAmount) || 0),
+        subsidy: acc.subsidy + (Number(r.subsidy) || 0),
+        discount: acc.discount + (Number(r.discount) || 0),
+        ureaLiters: acc.ureaLiters + (Number(r.ureaLiters) || 0),
+        ureaAmount: acc.ureaAmount + (Number(r.ureaAmount) || 0),
     }), { dieselLiters: 0, dieselAmount: 0, subsidy: 0, discount: 0, ureaLiters: 0, ureaAmount: 0 });
     const netSpend = t.dieselAmount - t.subsidy - t.discount + t.ureaAmount;
     return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
@@ -899,7 +899,7 @@ function FuelSection({ month, onDataChange, onModalChange }) {
             rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC8FC\uC720 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
             rows && rows.map((r) => {
                 const isExpanded = expandedId === r.id;
-                const rowNet = (r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0);
+                const rowNet = (Number(r.dieselAmount) || 0) + (Number(r.ureaAmount) || 0) - (Number(r.subsidy) || 0) - (Number(r.discount) || 0);
                 return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: () => setExpandedId((prev) => (prev === r.id ? null : r.id)), style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--rust)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: "pointer" } },
                     React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: isExpanded ? "flex-start" : "center" } },
                         React.createElement("div", { style: { fontSize: 13.5, fontWeight: 700, flex: 1, minWidth: 0 } },
@@ -1003,7 +1003,7 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
         if (editingId === id)
             closeForm();
     }
-    const total = (rows || []).reduce((s, r) => s + r.amount, 0);
+    const total = (rows || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
     return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
         React.createElement("div", { style: { background: "var(--green)", borderRadius: 16, padding: "16px 18px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
             React.createElement("div", null,
@@ -2345,9 +2345,9 @@ function TruckLogApp() {
             storageGet(`entries:${month}:fuel`, []),
             storageGet(`entries:${month}:maintenance`, []),
         ]);
-        const sumT = (arr) => arr.reduce((a, r) => ({ fare: a.fare + (r.fare || 0), vat: a.vat + (r.vat || 0), revenue: a.revenue + (r.revenue || 0) }), { fare: 0, vat: 0, revenue: 0 });
-        const fuelTotal = fu.reduce((s, r) => s + ((r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0)), 0);
-        const maintenanceTotal = mt.reduce((s, r) => s + (r.amount || 0), 0);
+        const sumT = (arr) => arr.reduce((a, r) => ({ fare: a.fare + (Number(r.fare) || 0), vat: a.vat + (Number(r.vat) || 0), revenue: a.revenue + (Number(r.revenue) || 0) }), { fare: 0, vat: 0, revenue: 0 });
+        const fuelTotal = fu.reduce((s, r) => s + ((Number(r.dieselAmount) || 0) + (Number(r.ureaAmount) || 0) - (Number(r.subsidy) || 0) - (Number(r.discount) || 0)), 0);
+        const maintenanceTotal = mt.reduce((s, r) => s + (Number(r.amount) || 0), 0);
         setTotals({ hwanbong: sumT(hb), gocheol: sumT(gc), shredder: sumT(sh), fuelTotal, maintenanceTotal });
     }, [month, truckNumber]);
     useEffect(() => {

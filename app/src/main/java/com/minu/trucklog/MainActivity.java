@@ -643,12 +643,12 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
                 o.put("date", dt);
-                o.put("dieselLiters", numStrOrEmpty(cellAt(row, 1)));
-                o.put("dieselAmount", numStrOrEmpty(cellAt(row, 2)));
-                o.put("subsidy", numStrOrEmpty(cellAt(row, 3)));
-                o.put("discount", numStrOrEmpty(cellAt(row, 4)));
-                o.put("ureaLiters", numStrOrEmpty(cellAt(row, 5)));
-                o.put("ureaAmount", numStrOrEmpty(cellAt(row, 6)));
+                o.put("dieselLiters", parseNum(cellAt(row, 1)));
+                o.put("dieselAmount", (long) parseNum(cellAt(row, 2)));
+                o.put("subsidy", (long) parseNum(cellAt(row, 3)));
+                o.put("discount", (long) parseNum(cellAt(row, 4)));
+                o.put("ureaLiters", parseNum(cellAt(row, 5)));
+                o.put("ureaAmount", (long) parseNum(cellAt(row, 6)));
                 o.put("note", cellAt(row, 8));
                 arr.put(o);
             }
@@ -668,8 +668,8 @@ public class MainActivity extends Activity {
                 o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
                 o.put("date", dt);
                 o.put("item", cellAt(row, 1));
-                o.put("mileage", numStrOrEmpty(cellAt(row, 2)));
-                o.put("amount", numStrOrEmpty(cellAt(row, 3)));
+                o.put("mileage", (long) parseNum(cellAt(row, 2)));
+                o.put("amount", (long) parseNum(cellAt(row, 3)));
                 o.put("note", cellAt(row, 4));
                 arr.put(o);
             }
@@ -684,7 +684,7 @@ public class MainActivity extends Activity {
                 List<String> row = rows.get(r);
                 String cat = cellAt(row, 0);
                 String lbl = cellAt(row, 1);
-                String amt = numStrOrEmpty(cellAt(row, 2));
+                long amt = (long) parseNum(cellAt(row, 2));
                 if ("고정비".equals(cat) && !lbl.isEmpty()) {
                     JSONObject o = new JSONObject();
                     o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
@@ -707,7 +707,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.59");
+        root.put("version", "1.0.62");
         root.put("data", dataObj);
         return root.toString();
     }
