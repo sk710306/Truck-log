@@ -344,6 +344,7 @@ const TABS = [
     { key: "fuel", label: "연료", icon: Fuel, color: "var(--rust)", desc: "연료·요소수 지출" },
     { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 관리" },
     { key: "settlement", label: "결산", icon: Calculator, color: "var(--accent)", desc: "월별 결산 확인" },
+    { key: "annual", label: "총결산", icon: makeIcon("\u{1F4CA}"), color: "#1E5AA8", desc: "연간 항목별 결산" },
     { key: "settings", label: "설정", icon: makeIcon("\u2699\uFE0F"), color: "#5C6670", desc: "저장 · 백업" },
 ];
 /* ---------- Field primitives ---------- */
@@ -1085,6 +1086,164 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
                             "\uBE44\uACE0: ",
                             r.note))));
             }))));
+}
+/* ---------- Annual Summary (총결산) ---------- */
+function AnnualSummarySection({ month, truckNumber, onSelectMonth }) {
+    const initYear = parseInt(String(month || todayMonth()).slice(0, 4), 10) || new Date().getFullYear();
+    const [year, setYear] = useState(initYear);
+    const [data, setData] = useState(null);
+    const [expandedMonth, setExpandedMonth] = useState(null);
+
+    useEffect(() => {
+        let live = true;
+        setData(null);
+        (async () => {
+            const months = Array.from({ length: 12 }, (_, idx) => `${year}-${String(idx + 1).padStart(2, "0")}`);
+            const revCats = {
+                hwanbong: { label: "환봉", count: 0, fare: 0, vat: 0, revenue: 0 },
+                gocheol: { label: "고철", count: 0, fare: 0, vat: 0, revenue: 0 },
+                shredder: { label: "슈레더", count: 0, fare: 0, vat: 0, revenue: 0 },
+            };
+            let fuelTotal = 0;
+            let maintTotal = 0;
+            const expenseMap = new Map();
+            const monthly = [];
+            for (const m of months) {
+                const [hb, gc, sh, fl, mt, st] = await Promise.all([
+                    storageGet(`entries:${m}:hwanbong`, []),
+                    storageGet(`entries:${m}:gocheol`, []),
+                    storageGet(`entries:${m}:shredder`, []),
+                    storageGet(`entries:${m}:fuel`, []),
+                    storageGet(`entries:${m}:maintenance`, []),
+                    storageGet(`settlement:${m}`, null),
+                ]);
+                let mRev = 0, mVat = 0, mFare = 0;
+                [["hwanbong", hb], ["gocheol", gc], ["shredder", sh]].forEach(([k, arr]) => {
+                    const list = Array.isArray(arr) ? arr : [];
+                    list.forEach((r) => {
+                        const f = parseFloat(r.fare) || 0;
+                        const v = parseFloat(r.vat) || 0;
+                        const rev = parseFloat(r.revenue) || (f + v);
+                        revCats[k].count += 1;
+                        revCats[k].fare += f;
+                        revCats[k].vat += v;
+                        revCats[k].revenue += rev;
+                        mFare += f; mVat += v; mRev += rev;
+                    });
+                });
+                const flList = Array.isArray(fl) ? fl : [];
+                const mFuel = flList.reduce((s, r) => s + ((parseFloat(r.dieselAmount) || 0) + (parseFloat(r.ureaAmount) || 0) - (parseFloat(r.subsidy) || 0) - (parseFloat(r.discount) || 0)), 0);
+                const mtList = Array.isArray(mt) ? mt : [];
+                const mMaint = mtList.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+                let mSettle = 0;
+                const addExp = (label, amt) => {
+                    const clean = String(label || "").trim() || "기타 항목";
+                    const n = parseFloat(amt) || 0;
+                    if (!n) return;
+                    mSettle += n;
+                    expenseMap.set(clean, (expenseMap.get(clean) || 0) + n);
+                };
+                if (st && typeof st === "object") {
+                    if (Array.isArray(st.fixedItems)) st.fixedItems.forEach((it) => addExp(it.label, it.amount));
+                    if (Array.isArray(st.variableItems)) st.variableItems.forEach((it) => addExp(it.label, it.amount));
+                    if (!Array.isArray(st.fixedItems) && st.fixed && typeof st.fixed === "object") {
+                        const mapOld = { union: "조합비", lease: "지입료", insurance: "보험료", health: "건강보험", pension: "국민연금", gps: "GPS", accident: "산재보험" };
+                        Object.keys(mapOld).forEach((k) => addExp(mapOld[k], st.fixed[k]));
+                        if (st.hipass) addExp("하이패스", st.hipass);
+                    }
+                }
+                fuelTotal += mFuel;
+                maintTotal += mMaint;
+                const mSpend = mFuel + mMaint + mSettle;
+                const hasAny = (hb && hb.length) || (gc && gc.length) || (sh && sh.length) || flList.length || mtList.length || mSettle > 0;
+                monthly.push({ m, mm: m.slice(5, 7), revenue: mRev, fare: mFare, vat: mVat, fuel: mFuel, maint: mMaint, settle: mSettle, spend: mSpend, net: mRev - mSpend, hasAny });
+            }
+            const totalRevenue = revCats.hwanbong.revenue + revCats.gocheol.revenue + revCats.shredder.revenue;
+            const totalVat = revCats.hwanbong.vat + revCats.gocheol.vat + revCats.shredder.vat;
+            const settleItems = Array.from(expenseMap.entries()).map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);
+            const settleTotal = settleItems.reduce((s, it) => s + it.amount, 0);
+            const totalSpend = fuelTotal + maintTotal + settleTotal;
+            const net = totalRevenue - totalSpend;
+            if (live) setData({ revCats, totalRevenue, totalVat, fuelTotal, maintTotal, settleItems, settleTotal, totalSpend, net, monthly });
+        })();
+        return () => { live = false; };
+    }, [year]);
+
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14 } },
+        React.createElement("div", { style: { background: "#1E5AA8", borderRadius: 16, padding: "16px 18px", color: "#fff" } },
+            React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 16 } },
+                React.createElement("button", { onClick: () => setYear((y) => y - 1), style: { background: "rgba(255,255,255,.15)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
+                    React.createElement(ChevronLeft, { size: 18 })),
+                React.createElement("div", { className: "tl-display", style: { fontSize: 20, minWidth: 110, textAlign: "center" } }, `${year}년 총결산`),
+                React.createElement("button", { onClick: () => setYear((y) => y + 1), style: { background: "rgba(255,255,255,.15)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
+                    React.createElement(ChevronRight, { size: 18 }))),
+            React.createElement("div", { style: { textAlign: "center", fontSize: 11.5, opacity: 0.85, marginTop: 6 } }, `${truckNumber || "2041"} · 01월 ~ 12월 전체 항목 합계`)),
+        !data && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 32, fontSize: 13.5 } }, "연간 결산 집계 중…"),
+        data && React.createElement(React.Fragment, null,
+            React.createElement("div", { style: { display: "flex", justifyContent: "center", padding: "8px 0 4px" } },
+                React.createElement("div", { className: "tl-stamp", style: {
+                        border: `4px solid ${data.net >= 0 ? "var(--green)" : "var(--rust)"}`,
+                        background: "#FDF6D8", borderRadius: "50%", width: 172, height: 172,
+                        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                        transform: "rotate(-6deg)", color: data.net >= 0 ? "var(--green)" : "var(--rust)", position: "relative"
+                    } },
+                    React.createElement("div", { style: { position: "absolute", inset: 6, border: `1.5px solid ${data.net >= 0 ? "var(--green)" : "var(--rust)"}`, borderRadius: "50%" } }),
+                    React.createElement("div", { className: "tl-display", style: { fontSize: 13, letterSpacing: 1.5 } }, "연간 순수입"),
+                    React.createElement("div", { className: "tl-mono", style: { fontSize: 18.5, fontWeight: 700, marginTop: 4, textAlign: "center", padding: "0 8px", color: "#D0021B" } },
+                        data.net >= 0 ? "" : "−",
+                        won(Math.abs(data.net))),
+                    React.createElement("div", { style: { fontSize: 10.5, marginTop: 2 } }, `원 · ${year}년`))),
+            React.createElement(StatChip, { label: "연간 부가세 합계", value: `${won(data.totalVat)}원` }),
+            React.createElement(SectionCard, { title: "수입 (항목별)" },
+                React.createElement("div", { className: "tl-mono", style: { display: "flex", flexDirection: "column", gap: 8, fontSize: 13 } },
+                    ["hwanbong", "gocheol", "shredder"].map((k) => {
+                        const c = data.revCats[k];
+                        return React.createElement("div", { key: k, style: { background: "#F8F6F0", borderRadius: 10, padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                            React.createElement("div", null,
+                                React.createElement("div", { style: { fontWeight: 700, fontSize: 13.5, color: "var(--ink)" } }, `${c.label} (${c.count}건)`),
+                                React.createElement("div", { style: { fontSize: 11, color: "var(--sub)", marginTop: 2 } }, `운임 ${won(c.fare)} · 부가세 ${won(c.vat)}`)),
+                            React.createElement("div", { style: { fontWeight: 700, fontSize: 14.5, color: "var(--green)" } }, `${won(c.revenue)}원`));
+                    }))),
+            React.createElement("div", { style: { background: "var(--green)", borderRadius: 14, padding: "14px 16px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                React.createElement("span", { className: "tl-display", style: { fontSize: 15.5 } }, "연간 총 매출액"),
+                React.createElement("span", { className: "tl-mono", style: { fontSize: 19, fontWeight: 700 } }, `${won(data.totalRevenue)}원`)),
+            React.createElement(SectionCard, { title: "지출 (항목별)" },
+                React.createElement("div", { className: "tl-mono", style: { display: "flex", flexDirection: "column", gap: 7, fontSize: 13 } },
+                    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FDF2EE", border: "1.5px solid rgba(193,68,14,0.25)", borderRadius: 10, padding: "10px 12px" } },
+                        React.createElement("span", { style: { fontWeight: 700, color: "var(--rust)" } }, "연료 및 요소수"),
+                        React.createElement("span", { style: { fontWeight: 700, color: "var(--rust)" } }, `${won(data.fuelTotal)}원`)),
+                    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", background: "#EEF7F2", border: "1.5px solid rgba(44,122,84,0.25)", borderRadius: 10, padding: "10px 12px" } },
+                        React.createElement("span", { style: { fontWeight: 700, color: "var(--green)" } }, "정비"),
+                        React.createElement("span", { style: { fontWeight: 700, color: "var(--green)" } }, `${won(data.maintTotal)}원`)),
+                    data.settleItems.length === 0 && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", padding: "8px 4px", textAlign: "center" } }, "입력된 고정·변동 지출 항목이 없습니다."),
+                    data.settleItems.map((it) => React.createElement("div", { key: it.label, style: { display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px dashed var(--line)", padding: "7px 4px" } },
+                        React.createElement("span", { style: { fontWeight: 600, color: "var(--ink)" } }, it.label),
+                        React.createElement("span", { style: { fontWeight: 700, color: "var(--ink)" } }, `${won(it.amount)}원`))))),
+            React.createElement("div", { style: { background: "var(--rust)", borderRadius: 14, padding: "14px 16px", color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                React.createElement("span", { className: "tl-display", style: { fontSize: 15.5 } }, "연간 지출 총계"),
+                React.createElement("span", { className: "tl-mono", style: { fontSize: 19, fontWeight: 700 } }, `${won(data.totalSpend)}원`)),
+            React.createElement(SectionCard, { title: "월별 수입 · 지출 · 순수입" },
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+                    data.monthly.map((row) => {
+                        const isOpen = expandedMonth === row.m;
+                        return React.createElement("div", { key: row.m, onClick: () => setExpandedMonth((prev) => (prev === row.m ? null : row.m)), style: { background: row.hasAny ? "#F8F6F0" : "#FAFAFA", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 11px", cursor: "pointer", opacity: row.hasAny ? 1 : 0.6 } },
+                            React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                                React.createElement("span", { className: "tl-mono", style: { fontSize: 13, fontWeight: 700, color: "var(--ink)" } }, `${row.mm}월`),
+                                React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
+                                    React.createElement("span", { className: "tl-mono", style: { fontSize: 13, fontWeight: 700, color: row.net >= 0 ? "var(--green)" : "var(--rust)" } }, `${row.net >= 0 ? "" : "−"}${won(Math.abs(row.net))}원`),
+                                    React.createElement(ChevronRight, { size: 15, style: { color: "var(--sub)", transform: isOpen ? "rotate(90deg)" : "none", transition: "transform 0.15s ease" } }))),
+                            isOpen && React.createElement("div", { style: { marginTop: 7, paddingTop: 7, borderTop: "1px dashed var(--line)", fontSize: 12, display: "flex", flexDirection: "column", gap: 3 }, className: "tl-mono" },
+                                React.createElement("div", { style: { display: "flex", justifyContent: "space-between" } },
+                                    React.createElement("span", { style: { color: "var(--sub)" } }, "수입"),
+                                    React.createElement("span", { style: { color: "var(--green)", fontWeight: 700 } }, `${won(row.revenue)}원`)),
+                                React.createElement("div", { style: { display: "flex", justifyContent: "space-between" } },
+                                    React.createElement("span", { style: { color: "var(--sub)" } }, "지출 (연료·정비·결산)"),
+                                    React.createElement("span", { style: { color: "var(--rust)", fontWeight: 700 } }, `${won(row.spend)}원`)),
+                                React.createElement("div", { style: { display: "flex", justifyContent: "space-between" } },
+                                    React.createElement("span", { style: { color: "var(--sub)" } }, "부가세"),
+                                    React.createElement("span", null, `${won(row.vat)}원`)),
+                                onSelectMonth && React.createElement("button", { onClick: (e) => { e.stopPropagation(); onSelectMonth(row.m); }, style: { marginTop: 6, width: "100%", background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8, padding: "7px", fontSize: 12, fontWeight: 700, cursor: "pointer" } }, `${row.mm}월 결산 열기`)));
+                    }))))));
 }
 /* ---------- Settlement (결산) ---------- */
 const DEFAULT_FIXED_LABELS = ["조합비", "지입료", "보험료", "건강보험", "국민연금", "GPS", "산재보험"];
@@ -2157,20 +2316,21 @@ function TruckLogApp() {
                 tab === "fuel" && React.createElement(FuelSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "maintenance" && React.createElement(MaintenanceSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "settlement" && totals && React.createElement(SettlementSection, { key: `${month}:${dataVersion}`,  month: month, totals: totals, truckNumber: truckNumber, onNavigate: goToTab }),
-                tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"))),
+                tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"),
+                tab === "annual" && React.createElement(AnnualSummarySection, { key: `${month}:${dataVersion}`, month: month, truckNumber: truckNumber, onSelectMonth: (m) => { setMonth(m); goToTab("settlement"); } }))),
         tab !== "home" && !editModalOpen && (React.createElement("div", { style: {
                 position: "sticky", bottom: 0, background: "#fff", borderTop: "1.5px solid var(--line)",
-                display: "grid", gridTemplateColumns: "repeat(7, 1fr)", padding: "6px 2px 8px", zIndex: 10
+                display: "grid", gridTemplateColumns: "repeat(8, 1fr)", padding: "6px 2px 8px", zIndex: 10
             } }, TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
             return (React.createElement("button", { key: t.key, onClick: () => goToTab(t.key), style: {
                     display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
-                    background: "none", border: "none", cursor: "pointer", padding: "6px 2px",
+                    background: "none", border: "none", cursor: "pointer", padding: "6px 1px",
                     color: active ? t.color : "var(--sub)"
                 } },
-                React.createElement(Icon, { size: 19, strokeWidth: active ? 2.4 : 1.8 }),
-                React.createElement("span", { style: { fontSize: 10.5, fontWeight: active ? 700 : 500 } }, t.label)));
+                React.createElement(Icon, { size: 18, strokeWidth: active ? 2.4 : 1.8 }),
+                React.createElement("span", { style: { fontSize: 9.5, fontWeight: active ? 700 : 500, letterSpacing: "-0.3px" } }, t.label)));
         }))),
         showExitHelp && (React.createElement("div", { onClick: () => setShowExitHelp(false), style: {
                 position: "fixed", inset: 0, maxWidth: 480, margin: "0 auto", background: "rgba(20,18,14,0.6)", zIndex: 70,
