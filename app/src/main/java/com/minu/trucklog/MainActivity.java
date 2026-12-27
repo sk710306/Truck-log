@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
         // Auto-migrate legacy manual folder pointing to base "운송/작업일지백업" (no year subfolder)
         // so yearly auto-created folder Download/운송/작업일지백업/{YYYY} takes effect immediately.
         String legacyLabel = getPrefs().getString(KEY_TREE_LABEL, "");
-        if (legacyLabel != null && (legacyLabel.endsWith("작업일지백업") || legacyLabel.endsWith("작업일지백업/"))) {
+        if (legacyLabel != null && legacyLabel.matches(".*작업일지백업(?:/(?:\\d{4}(?:년도)?))?/?$")) {
             getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
         }
 
@@ -737,7 +737,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.68");
+        root.put("version", "1.0.69");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void clearBackupFolder() {
             getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
-            notifyFolderChanged("Download/" + getYearBackupFolder(null));
+            notifyFolderChanged("");
         }
 
         @JavascriptInterface

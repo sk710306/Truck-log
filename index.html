@@ -2001,7 +2001,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup) return;
         window.__onBackupFolderPicked = (label) => {
-            setBackupFolder(label || "");
+            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
             setBackupList(null);
             setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
         };
