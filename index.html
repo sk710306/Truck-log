@@ -345,6 +345,7 @@ const TABS = [
     { key: "maintenance", label: "정비", icon: Wrench, color: "var(--green)", desc: "정비 관리" },
     { key: "settlement", label: "결산", icon: Calculator, color: "var(--accent)", desc: "월별 결산 확인" },
     { key: "annual", label: "총결산", icon: makeIcon("\u{1F4CA}"), color: "#1E5AA8", desc: "연간 항목별 결산" },
+    { key: "maint_annual", label: "정비통합", icon: makeIcon("\u{1F6E0}"), color: "#2C7A54", desc: "연간 정비 통합" },
     { key: "settings", label: "설정", icon: makeIcon("\u2699\uFE0F"), color: "#5C6670", desc: "저장 · 백업" },
 ];
 /* ---------- Field primitives ---------- */
@@ -1088,6 +1089,106 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
                             "\uBE44\uACE0: ",
                             r.note))));
             }))));
+}
+/* ---------- Annual Maintenance (정비통합) ---------- */
+function AnnualMaintenanceSection({ month, onSelectMonth }) {
+    const initYear = parseInt(String(month || todayMonth()).slice(0, 4), 10) || new Date().getFullYear();
+    const [year, setYear] = useState(initYear);
+    const [rows, setRows] = useState(null);
+    const [query, setQuery] = useState("");
+    const [sortDesc, setSortDesc] = useState(true);
+    useEffect(() => {
+        setYear(parseInt(String(month || todayMonth()).slice(0, 4), 10) || new Date().getFullYear());
+    }, [month]);
+    useEffect(() => {
+        let live = true;
+        setRows(null);
+        Promise.all(Array.from({ length: 12 }, (_, idx) => {
+            const mm = String(idx + 1).padStart(2, "0");
+            const ym = `${year}-${mm}`;
+            return storageGet(`entries:${ym}:maintenance`, []).then((arr) =>
+                (Array.isArray(arr) ? arr : []).map((it) => ({ ...it, _ym: ym, _mm: mm }))
+            );
+        })).then((groups) => {
+            if (!live) return;
+            setRows(groups.flat());
+        });
+        return () => { live = false; };
+    }, [year]);
+    if (rows === null) {
+        return React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 30 } }, "정비 내역 통합 중…");
+    }
+    const q = String(query || "").trim().toLowerCase();
+    const filtered = rows
+        .filter((r) => {
+            if (!q) return true;
+            const hay = `${r.date || ""} ${r.item || ""} ${r.note || ""}`.toLowerCase();
+            return hay.includes(q);
+        })
+        .sort((a, b) => {
+            const da = String(a.date || a._ym || "");
+            const db = String(b.date || b._ym || "");
+            return sortDesc ? db.localeCompare(da) : da.localeCompare(db);
+        });
+    const totalAmt = filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const allTotalAmt = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    return React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
+        React.createElement("div", { style: { background: "#2C7A54", borderRadius: 16, padding: "16px 14px", color: "#fff" } },
+            React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 } },
+                React.createElement("button", { onClick: () => setYear((y) => y - 1), style: {
+                    background: "rgba(255,255,255,0.18)", color: "#fff", border: "none", borderRadius: 8,
+                    width: 34, height: 34, fontSize: 16, fontWeight: 800, cursor: "pointer"
+                } }, "◀"),
+                React.createElement("div", { className: "tl-display", style: { fontSize: 19 } }, `${year}년 정비 통합`),
+                React.createElement("button", { onClick: () => setYear((y) => y + 1), style: {
+                    background: "rgba(255,255,255,0.18)", color: "#fff", border: "none", borderRadius: 8,
+                    width: 34, height: 34, fontSize: 16, fontWeight: 800, cursor: "pointer"
+                } }, "▶")),
+            React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 } },
+                React.createElement("div", { style: { fontSize: 13, opacity: 0.9 } },
+                    q ? `검색 ${filtered.length}건 / 전체 ${rows.length}건` : `총 ${rows.length}건`),
+                React.createElement("div", { className: "tl-mono", style: { fontSize: 22, fontWeight: 800 } }, `${won(totalAmt)}원`)),
+            q && React.createElement("div", { style: { fontSize: 11.5, opacity: 0.85, textAlign: "right", marginTop: 2 } },
+                `(${year}년 전체 정비비: ${won(allTotalAmt)}원)`)),
+        React.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
+            React.createElement("input", {
+                type: "text", value: query, onChange: (e) => setQuery(e.target.value),
+                placeholder: "정비 항목 · 비고 검색 (예: 오일, 타이어, 그리스)",
+                style: {
+                    flex: 1, background: "#fff", border: "1.5px solid var(--line)", borderRadius: 10,
+                    padding: "10px 12px", fontSize: 13, outline: "none"
+                }
+            }),
+            React.createElement("button", { onClick: () => setSortDesc((v) => !v), style: {
+                background: "#fff", color: "var(--ink)", border: "1.5px solid var(--line)", borderRadius: 10,
+                padding: "10px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap"
+            } }, sortDesc ? "최신순" : "과거순")),
+        filtered.length === 0
+            ? React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "28px 10px", background: "#fff", borderRadius: 14, border: "1px dashed var(--line)" } },
+                q ? `"${query}" 검색 결과가 없어요.` : `${year}년 정비 내역이 없어요.`)
+            : React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+                filtered.map((r, i) =>
+                    React.createElement("div", {
+                        key: `${r._ym}_${r.id || i}`,
+                        onClick: () => onSelectMonth && onSelectMonth(r._ym),
+                        style: {
+                            background: "#fff", border: "1.5px solid var(--line)", borderRadius: 12,
+                            padding: "11px 13px", display: "flex", justifyContent: "space-between",
+                            alignItems: "center", gap: 10, cursor: "pointer"
+                        }
+                    },
+                        React.createElement("div", { style: { minWidth: 0, flex: 1 } },
+                            React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, marginBottom: 3 } },
+                                React.createElement("span", { style: {
+                                    background: "#EEF7F2", color: "#2C7A54", fontSize: 10.5, fontWeight: 800,
+                                    padding: "2px 6px", borderRadius: 6
+                                } }, `${r._mm}월`),
+                                React.createElement("span", { style: { fontSize: 12, color: "var(--sub)", fontWeight: 600 } }, r.date || r._ym),
+                                Number(r.mileage) > 0 && React.createElement("span", { style: { fontSize: 11, color: "var(--sub)" } }, `${won(r.mileage)}km`)),
+                            React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: "var(--ink)", wordBreak: "break-word" } }, r.item || "(항목 없음)"),
+                            r.note && React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", marginTop: 2, wordBreak: "break-word" } }, r.note)),
+                        React.createElement("div", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 800, color: "#2C7A54", whiteSpace: "nowrap" } },
+                            `${won(Number(r.amount) || 0)}원`)))));
 }
 /* ---------- Annual Summary (총결산) ---------- */
 function AnnualSummarySection({ month, truckNumber, onSelectMonth }) {
@@ -2492,10 +2593,11 @@ function TruckLogApp() {
                 tab === "maintenance" && React.createElement(MaintenanceSection, { key: `${month}:${dataVersion}`,  month: month, onDataChange: refreshTotals, onModalChange: setEditModalOpen }),
                 tab === "settlement" && totals && React.createElement(SettlementSection, { key: `${month}:${dataVersion}`,  month: month, totals: totals, truckNumber: truckNumber, onNavigate: goToTab }),
                 tab === "settlement" && !totals && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", padding: 30 } }, "\uC9D1\uACC4 \uC911\u2026"),
-                tab === "annual" && React.createElement(AnnualSummarySection, { key: `${month}:${dataVersion}`, month: month, truckNumber: truckNumber, onSelectMonth: (m) => { setMonth(m); goToTab("settlement"); } }))),
+                tab === "annual" && React.createElement(AnnualSummarySection, { key: `${month}:${dataVersion}`, month: month, truckNumber: truckNumber, onSelectMonth: (m) => { setMonth(m); goToTab("settlement"); } }),
+                tab === "maint_annual" && React.createElement(AnnualMaintenanceSection, { key: `${month}:${dataVersion}`, month: month, onSelectMonth: (m) => { setMonth(m); goToTab("maintenance"); } }))),
         tab !== "home" && !editModalOpen && (React.createElement("div", { style: {
                 position: "sticky", bottom: 0, background: "#fff", borderTop: "1.5px solid var(--line)",
-                display: "grid", gridTemplateColumns: "repeat(8, 1fr)", padding: "6px 2px 8px", zIndex: 10
+                display: "grid", gridTemplateColumns: "repeat(9, 1fr)", padding: "6px 2px 8px", zIndex: 10
             } }, TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
