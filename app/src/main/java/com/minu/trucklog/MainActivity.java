@@ -195,6 +195,47 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private Uri findExistingDownloadUri(String yrFolder, String filename) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || filename == null) return null;
+        try {
+            ContentResolver resolver = getContentResolver();
+            String[] projection = new String[]{
+                MediaStore.Downloads._ID,
+                MediaStore.Downloads.DISPLAY_NAME,
+                MediaStore.Downloads.RELATIVE_PATH
+            };
+            String sel = MediaStore.Downloads.DISPLAY_NAME + " = ?";
+            String[] args = new String[]{ filename };
+            try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, sel, args, null)) {
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        long id = c.getLong(0);
+                        String rel = c.getString(2);
+                        if (rel != null && rel.contains(yrFolder)) {
+                            return Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private boolean overwriteDownloadUri(Uri uri, byte[] bytes) {
+        try {
+            ContentResolver resolver = getContentResolver();
+            try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
+                if (out == null) return false;
+                out.write(bytes);
+                out.flush();
+                return true;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private String extractMonthFromBackupName(String name) {
         if (name == null) return null;
         String lower = name.toLowerCase();
@@ -750,7 +791,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.72");
+        root.put("version", "1.0.73");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1135,13 +1176,17 @@ public class MainActivity extends Activity {
                     String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mime, bytes, keepMonth);
                     if (treeRes != null) return treeRes;
                 }
-                cleanupDownloadsByName(SUB_FOLDER, filename, keepMonth);
+                String __yrFolder1 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri existing = findExistingDownloadUri(__yrFolder1, filename);
+                    if (existing != null && overwriteDownloadUri(existing, bytes)) {
+                        return "OK:Download/" + __yrFolder1 + "/" + filename;
+                    }
+                    cleanupDownloadsByName(__yrFolder1, filename, keepMonth);
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
                     values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    String __yrFolder1 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
                     values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder1);
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
@@ -1221,12 +1266,16 @@ public class MainActivity extends Activity {
                     String saved = writeBytesToTreeOverwrite(treeUri, safeName, mime, bytes, keepMonth);
                     if (saved != null) return saved;
                 }
-                cleanupDownloadsXlsx(safeName, keepMonth);
+                String __yrFolder3 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : safeName);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri existing = findExistingDownloadUri(__yrFolder3, safeName);
+                    if (existing != null && overwriteDownloadUri(existing, bytes)) {
+                        return "OK:Download/" + __yrFolder3 + "/" + safeName;
+                    }
+                    cleanupDownloadsXlsx(safeName, keepMonth);
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
                     values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    String __yrFolder3 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : safeName);
                     values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder3);
                     values.put(MediaStore.Downloads.IS_PENDING, 1);
 
