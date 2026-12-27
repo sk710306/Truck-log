@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
                 if (m2.find()) month = m2.group(1) + "-" + m2.group(2);
             }
         }
-        if (month == null) month = new SimpleDateFormat("yyyy-MM", Locale.KOREA).format(new Date());
+        if (month == null) month = new java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.KOREA).format(new java.util.Date());
 
         JSONObject dataObj = new JSONObject();
         dataObj.put("settings:truckNumber", truckNo);
