@@ -370,7 +370,7 @@ function MonthDayDateInput({ value, onChange }) {
     const ref = useRef(null);
     const label = (() => {
         const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        return m ? `${Number(m[2])}/${Number(m[3])}` : "날짜 선택";
+        return m ? `${m[2]}/${m[3]}` : "날짜 선택";
     })();
     return React.createElement("div", {
         onClick: () => {
@@ -436,7 +436,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     const fmtMonthDay = (d) => {
         if (!d) return "";
         const p = String(d).split("-");
-        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        if (p.length === 3) return `${String(p[1]).padStart(2, "0")}/${String(p[2]).padStart(2, "0")}`;
         return d;
     };
     function blankForm() {
@@ -750,7 +750,7 @@ function FuelSection({ month, onDataChange, onModalChange }) {
     const fmtMonthDay = (d) => {
         if (!d) return "";
         const p = String(d).split("-");
-        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        if (p.length === 3) return `${String(p[1]).padStart(2, "0")}/${String(p[2]).padStart(2, "0")}`;
         return d;
     };
     useEffect(() => {
@@ -944,7 +944,7 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
     const fmtMonthDay = (d) => {
         if (!d) return "";
         const p = String(d).split("-");
-        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        if (p.length === 3) return `${String(p[1]).padStart(2, "0")}/${String(p[2]).padStart(2, "0")}`;
         return d;
     };
     useEffect(() => {
