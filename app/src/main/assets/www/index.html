@@ -1979,11 +1979,24 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     const [ioMsg, setIoMsg] = useState("");
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
-        if (hasNativeBackup && typeof window.AndroidBackup.getBackupFolderLabel === "function") {
-            try { return window.AndroidBackup.getBackupFolderLabel() || ""; } catch (e) { return ""; }
+        if (hasNativeBackup) {
+            try {
+                const yr = String(month || "").slice(0, 4);
+                if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") return window.AndroidBackup.getBackupFolderLabelForYear(yr) || "";
+                if (typeof window.AndroidBackup.getBackupFolderLabel === "function") return window.AndroidBackup.getBackupFolderLabel() || "";
+            } catch (e) { return ""; }
         }
         return "";
     });
+    useEffect(() => {
+        if (!hasNativeBackup) return;
+        try {
+            const yr = String(month || "").slice(0, 4);
+            if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") {
+                setBackupFolder(window.AndroidBackup.getBackupFolderLabelForYear(yr) || "");
+            }
+        } catch (e) { /* noop */ }
+    }, [month, hasNativeBackup]);
     const [backupList, setBackupList] = useState(null);
     useEffect(() => {
         if (!hasNativeBackup) return;

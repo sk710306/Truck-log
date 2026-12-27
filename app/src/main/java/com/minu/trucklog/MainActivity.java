@@ -54,9 +54,19 @@ public class MainActivity extends Activity {
         String yr = null;
         if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-\\d{2}$")) {
             yr = monthOrHint.substring(0, 4);
+        } else if (monthOrHint != null && monthOrHint.matches("^\\d{4}$")) {
+            yr = monthOrHint;
         } else if (monthOrHint != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(20\\d{2})").matcher(monthOrHint);
-            if (m.find()) yr = m.group(1);
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})-\\d{2}").matcher(monthOrHint);
+            if (m1.find()) {
+                yr = m1.group(1);
+            } else {
+                // Match YYYYMMDD_HHMM timestamp so vehicle number like 2041 is NEVER treated as a year
+                java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("_(\\d{4})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])_\\d{4}").matcher(monthOrHint);
+                if (m2.find()) {
+                    yr = m2.group(1);
+                }
+            }
         }
         if (yr == null) {
             yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(new java.util.Date());
@@ -721,7 +731,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.64");
+        root.put("version", "1.0.66");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -940,6 +950,13 @@ public class MainActivity extends Activity {
             String saved = getPrefs().getString(KEY_TREE_LABEL, "");
             if (saved != null && !saved.isEmpty()) return saved;
             return "Download/" + getYearBackupFolder(null);
+        }
+
+        @JavascriptInterface
+        public String getBackupFolderLabelForYear(String year) {
+            String saved = getPrefs().getString(KEY_TREE_LABEL, "");
+            if (saved != null && !saved.isEmpty()) return saved;
+            return "Download/" + getYearBackupFolder(year);
         }
 
         @JavascriptInterface
