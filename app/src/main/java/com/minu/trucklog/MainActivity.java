@@ -49,6 +49,20 @@ public class MainActivity extends Activity {
     private static final int DIRECT_RESTORE_REQ = 1003;
     private static final String SUB_FOLDER = "운송/작업일지백업";
     private static final String IMAGE_SUB_FOLDER = "운송/이미지";
+
+    private String getYearBackupFolder(String monthOrHint) {
+        String yr = null;
+        if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-\\d{2}$")) {
+            yr = monthOrHint.substring(0, 4);
+        } else if (monthOrHint != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(20\\d{2})").matcher(monthOrHint);
+            if (m.find()) yr = m.group(1);
+        }
+        if (yr == null) {
+            yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(new java.util.Date());
+        }
+        return SUB_FOLDER + "/" + yr;
+    }
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
     private static final String KEY_TREE_LABEL = "backup_tree_label";
@@ -324,7 +338,7 @@ public class MainActivity extends Activity {
                     try { resolver.delete(u, null, null); } catch (Exception ignored) { }
                 }
             } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), getYearBackupFolder(keepMonth));
                 File[] files = dir.listFiles();
                 if (files != null) {
                     for (File f : files) {
@@ -707,7 +721,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.62");
+        root.put("version", "1.0.64");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -923,7 +937,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getBackupFolderLabel() {
-            return getPrefs().getString(KEY_TREE_LABEL, "");
+            String saved = getPrefs().getString(KEY_TREE_LABEL, "");
+            if (saved != null && !saved.isEmpty()) return saved;
+            return "Download/" + getYearBackupFolder(null);
         }
 
         @JavascriptInterface
@@ -1089,7 +1105,8 @@ public class MainActivity extends Activity {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
                     values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    String __yrFolder1 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder1);
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
@@ -1097,9 +1114,9 @@ public class MainActivity extends Activity {
                         out.write(bytes);
                         out.flush();
                     }
-                    return "OK:Download/" + SUB_FOLDER + "/" + filename;
+                    return "OK:Download/" + __yrFolder1 + "/" + filename;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename));
                     if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
                     File f = new File(dir, filename);
                     try (FileOutputStream fos = new FileOutputStream(f)) {
@@ -1128,7 +1145,8 @@ public class MainActivity extends Activity {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
                     values.put(MediaStore.Downloads.MIME_TYPE, mimeType != null ? mimeType : "application/octet-stream");
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    String __yrFolder2 = getYearBackupFolder(filename);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder2);
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
@@ -1136,9 +1154,9 @@ public class MainActivity extends Activity {
                         out.write(bytes);
                         out.flush();
                     }
-                    return "OK:Download/" + SUB_FOLDER + "/" + filename;
+                    return "OK:Download/" + __yrFolder2 + "/" + filename;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), getYearBackupFolder(filename));
                     if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
                     File f = new File(dir, filename);
                     try (FileOutputStream out = new FileOutputStream(f)) {
@@ -1172,7 +1190,8 @@ public class MainActivity extends Activity {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
                     values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    String __yrFolder3 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : safeName);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder3);
                     values.put(MediaStore.Downloads.IS_PENDING, 1);
 
                     ContentResolver resolver = getContentResolver();
@@ -1186,9 +1205,9 @@ public class MainActivity extends Activity {
                     values.clear();
                     values.put(MediaStore.Downloads.IS_PENDING, 0);
                     resolver.update(uri, values, null, null);
-                    return "OK:Download/" + SUB_FOLDER + "/" + safeName;
+                    return "OK:Download/" + __yrFolder3 + "/" + safeName;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : safeName));
                     if (!dir.exists()) dir.mkdirs();
                     File outFile = new File(dir, safeName);
                     try (FileOutputStream fos = new FileOutputStream(outFile)) {
@@ -1223,7 +1242,8 @@ public class MainActivity extends Activity {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
                     values.put(MediaStore.Downloads.MIME_TYPE, mime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + SUB_FOLDER);
+                    String __yrFolder4 = getYearBackupFolder(filename);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + __yrFolder4);
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
@@ -1231,9 +1251,9 @@ public class MainActivity extends Activity {
                         out.write(bytes);
                         out.flush();
                     }
-                    return "OK:Download/" + SUB_FOLDER + "/" + filename;
+                    return "OK:Download/" + __yrFolder4 + "/" + filename;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), getYearBackupFolder(filename));
                     if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
                     File f = new File(dir, filename);
                     try (FileOutputStream out = new FileOutputStream(f)) {
