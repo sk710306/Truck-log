@@ -484,7 +484,7 @@ public class MainActivity extends Activity {
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
-                String name = entry.getName().replace(\x27\\\\\x27, \x27/\x27);
+                String name = entry.getName().replace('\\', '/');
                 byte[] b = readAllBytes(zis);
                 entryMap.put(name, b);
                 if ("xl/sharedStrings.xml".equalsIgnoreCase(name)) sharedStringsBytes = b;
@@ -514,7 +514,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < rNodes.getLength(); i++) {
                 Element el = (Element) rNodes.item(i);
                 String id = el.getAttribute("Id");
-                String tgt = el.getAttribute("Target").replace(\x27\\\\\x27, \x27/\x27);
+                String tgt = el.getAttribute("Target").replace('\\', '/');
                 if (tgt.startsWith("/")) tgt = tgt.substring(1);
                 if (!tgt.startsWith("xl/")) tgt = "xl/" + tgt;
                 relTarget.put(id, tgt);
