@@ -665,10 +665,9 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                 React.createElement("br", null),
                 "\uC704 \uBC84\uD2BC\uC73C\uB85C \uCCAB \uAE30\uB85D\uC744 \uCD94\uAC00\uD558\uC138\uC694.")),
             rows && rows.map((r) => {
-                const isHwanbong = catKey === "hwanbong";
-                const isExpanded = !isHwanbong || expandedId === r.id;
-                const displayDate = isHwanbong ? fmtMonthDay(r.date) : r.date;
-                return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: isHwanbong ? () => setExpandedId((prev) => (prev === r.id ? null : r.id)) : undefined, style: { background: "#fff", border: editingId === r.id ? `1.5px solid ${color}` : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: isHwanbong ? "pointer" : "default" } },
+                const isExpanded = expandedId === r.id;
+                const displayDate = fmtMonthDay(r.date);
+                return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: () => setExpandedId((prev) => (prev === r.id ? null : r.id)), style: { background: "#fff", border: editingId === r.id ? `1.5px solid ${color}` : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: "pointer" } },
                     React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: isExpanded ? "flex-start" : "center" } },
                         React.createElement("div", { style: { flex: 1, minWidth: 0 } },
                             React.createElement("div", { style: { fontSize: 13.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 } },
@@ -694,7 +693,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                                 React.createElement("button", { onClick: (e) => { e.stopPropagation(); startEdit(r); }, style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
                                     React.createElement(Pencil, { size: 16 })),
                                 React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) })),
-                            isHwanbong && React.createElement(ChevronRight, { size: 16, style: { color: "var(--sub)", transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", marginLeft: 2 } }))),
+                            React.createElement(ChevronRight, { size: 16, style: { color: "var(--sub)", transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", marginLeft: 2 } }))),
                     isExpanded && React.createElement("div", { className: "tl-mono", style: { display: "flex", gap: 14, marginTop: 8, fontSize: 12.5, borderTop: "1px dashed var(--line)", paddingTop: 8 } },
                         React.createElement("span", null,
                             "\uC6B4\uC784 ",
@@ -747,6 +746,13 @@ function FuelSection({ month, onDataChange, onModalChange }) {
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [expandedId, setExpandedId] = useState(null);
+    const fmtMonthDay = (d) => {
+        if (!d) return "";
+        const p = String(d).split("-");
+        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        return d;
+    };
     useEffect(() => {
         if (onModalChange) onModalChange(Boolean(open));
         return () => { if (onModalChange) onModalChange(false); };
@@ -889,35 +895,44 @@ function FuelSection({ month, onDataChange, onModalChange }) {
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             rows === null && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 20 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"),
             rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC8FC\uC720 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
-            rows && rows.map((r) => (React.createElement("div", { key: r.id, className: "tl-rise", style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--rust)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px" } },
-                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start" } },
-                    React.createElement("div", { style: { fontSize: 13, fontWeight: 700 } }, r.date),
-                    React.createElement("div", { style: { display: "flex", gap: 2 } },
-                        React.createElement("button", { onClick: () => startEdit(r), style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
-                            React.createElement(Pencil, { size: 16 })),
-                        React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) }))),
-                React.createElement("div", { className: "tl-mono", style: { display: "flex", flexWrap: "wrap", gap: 12, marginTop: 6, fontSize: 12.5 } },
-                    React.createElement("span", null,
-                        "\uACBD\uC720 ",
-                        won(r.dieselLiters),
-                        "L / ",
-                        won(r.dieselAmount),
-                        "\uC6D0"),
-                    React.createElement("span", null,
-                        "\uBCF4\uC870\uAE08 -",
-                        won(r.subsidy)),
-                    React.createElement("span", null,
-                        "\uD560\uC778 -",
-                        won(r.discount)),
-                    React.createElement("span", null,
-                        "\uC694\uC18C\uC218 ",
-                        won(r.ureaLiters),
-                        "L / ",
-                        won(r.ureaAmount),
-                        "\uC6D0")),
-                r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 4 } },
-                    "\uBE44\uACE0: ",
-                    r.note)))))));
+            rows && rows.map((r) => {
+                const isExpanded = expandedId === r.id;
+                const rowNet = (r.dieselAmount || 0) + (r.ureaAmount || 0) - (r.subsidy || 0) - (r.discount || 0);
+                return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: () => setExpandedId((prev) => (prev === r.id ? null : r.id)), style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--rust)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: "pointer" } },
+                    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: isExpanded ? "flex-start" : "center" } },
+                        React.createElement("div", { style: { fontSize: 13.5, fontWeight: 700, flex: 1, minWidth: 0 } },
+                            fmtMonthDay(r.date),
+                            " \u00B7 ",
+                            React.createElement("span", { className: "tl-mono", style: { color: "var(--rust)" } }, won(rowNet), "\uC6D0")),
+                        React.createElement("div", { style: { display: "flex", gap: 2, alignItems: "center", flexShrink: 0 } },
+                            isExpanded && React.createElement(React.Fragment, null,
+                                React.createElement("button", { onClick: (e) => { e.stopPropagation(); startEdit(r); }, style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
+                                    React.createElement(Pencil, { size: 16 })),
+                                React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) })),
+                            React.createElement(ChevronRight, { size: 16, style: { color: "var(--sub)", transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", marginLeft: 2 } }))),
+                    isExpanded && React.createElement("div", { className: "tl-mono", style: { display: "flex", flexWrap: "wrap", gap: 12, marginTop: 8, fontSize: 12.5, borderTop: "1px dashed var(--line)", paddingTop: 8 } },
+                        React.createElement("span", null,
+                            "\uACBD\uC720 ",
+                            won(r.dieselLiters),
+                            "L / ",
+                            won(r.dieselAmount),
+                            "\uC6D0"),
+                        React.createElement("span", null,
+                            "\uBCF4\uC870\uAE08 -",
+                            won(r.subsidy)),
+                        React.createElement("span", null,
+                            "\uD560\uC778 -",
+                            won(r.discount)),
+                        React.createElement("span", null,
+                            "\uC694\uC18C\uC218 ",
+                            won(r.ureaLiters),
+                            "L / ",
+                            won(r.ureaAmount),
+                            "\uC6D0")),
+                    isExpanded && r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 4 } },
+                        "\uBE44\uACE0: ",
+                        r.note)));
+            }))));
 }
 /* ---------- Maintenance section ---------- */
 function MaintenanceSection({ month, onDataChange, onModalChange }) {
@@ -925,6 +940,13 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [expandedId, setExpandedId] = useState(null);
+    const fmtMonthDay = (d) => {
+        if (!d) return "";
+        const p = String(d).split("-");
+        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        return d;
+    };
     useEffect(() => {
         if (onModalChange) onModalChange(Boolean(open));
         return () => { if (onModalChange) onModalChange(false); };
@@ -1040,23 +1062,29 @@ function MaintenanceSection({ month, onDataChange, onModalChange }) {
         React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
             rows === null && React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 20 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026"),
             rows && rows.length === 0 && (React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "24px 10px", border: "1.5px dashed var(--line)", borderRadius: 12 } }, "\uC774\uBC88 \uB2EC \uC815\uBE44 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.")),
-            rows && rows.map((r) => (React.createElement("div", { key: r.id, className: "tl-rise", style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--green)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" } },
-                React.createElement("div", null,
-                    React.createElement("div", { style: { fontSize: 13, fontWeight: 700 } },
-                        r.date,
-                        " \u00B7 ",
-                        r.item),
-                    React.createElement("div", { className: "tl-mono", style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
-                        r.mileage ? `${won(r.mileage)}km · ` : "",
-                        won(r.amount),
-                        "\uC6D0"),
-                    r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
-                        "\uBE44\uACE0: ",
-                        r.note)),
-                React.createElement("div", { style: { display: "flex", gap: 2 } },
-                    React.createElement("button", { onClick: () => startEdit(r), style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
-                        React.createElement(Pencil, { size: 16 })),
-                    React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) }))))))));
+            rows && rows.map((r) => {
+                const isExpanded = expandedId === r.id;
+                return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: () => setExpandedId((prev) => (prev === r.id ? null : r.id)), style: { background: "#fff", border: editingId === r.id ? "1.5px solid var(--green)" : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: "pointer" } },
+                    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: isExpanded ? "flex-start" : "center" } },
+                        React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                            React.createElement("div", { style: { fontSize: 13.5, fontWeight: 700 } },
+                                fmtMonthDay(r.date),
+                                " \u00B7 ",
+                                r.item)),
+                        React.createElement("div", { style: { display: "flex", gap: 2, alignItems: "center", flexShrink: 0 } },
+                            isExpanded && React.createElement(React.Fragment, null,
+                                React.createElement("button", { onClick: (e) => { e.stopPropagation(); startEdit(r); }, style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
+                                    React.createElement(Pencil, { size: 16 })),
+                                React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) })),
+                            React.createElement(ChevronRight, { size: 16, style: { color: "var(--sub)", transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", marginLeft: 2 } }))),
+                    isExpanded && React.createElement("div", { style: { marginTop: 8, borderTop: "1px dashed var(--line)", paddingTop: 8 } },
+                        React.createElement("div", { className: "tl-mono", style: { fontSize: 12.5, color: "var(--sub)" } },
+                            r.mileage ? `${won(r.mileage)}km · ` : "",
+                            React.createElement("span", { style: { fontWeight: 700, color: "var(--green)" } }, won(r.amount), "\uC6D0")),
+                        r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 4 } },
+                            "\uBE44\uACE0: ",
+                            r.note))));
+            }))));
 }
 /* ---------- Settlement (결산) ---------- */
 const DEFAULT_FIXED_LABELS = ["조합비", "지입료", "보험료", "건강보험", "국민연금", "GPS", "산재보험"];
