@@ -1733,7 +1733,8 @@ function autoSaveMonthXlsx(month, truckNumber) {
         const { stamp, pretty } = makeSaveStamp();
         const tn = truckNumber || "2041";
         const bytes = buildMonthXlsxBytes(m, tn);
-        const filename = `작업일지_${tn}_${stamp}.xlsx`;
+        const hhmm = stamp.split("_")[1] || "";
+        const filename = `작업일지_${tn}_${m}${hhmm ? "_" + hhmm : ""}.xlsx`;
         const b64 = __bytesToBase64(bytes);
         window.AndroidBackup.saveBytesOverwrite(filename, b64, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", m);
         try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
@@ -1746,7 +1747,7 @@ function autoSaveMonthXlsx(month, truckNumber) {
                 }
             }
             const jsonText = JSON.stringify(backupObj, null, 2);
-            const jsonName = `작업일지_${tn}_${stamp}.json`;
+            const jsonName = `작업일지_${tn}_${m}${hhmm ? "_" + hhmm : ""}.json`;
             if (typeof window.AndroidBackup.saveTextOverwrite === "function") {
                 window.AndroidBackup.saveTextOverwrite(jsonName, jsonText, "application/json", m);
             } else {
@@ -1999,9 +2000,9 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup) return;
         window.__onBackupFolderPicked = (label) => {
-            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월`);
+            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
             setBackupList(null);
-            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월)로 되돌렸어요.`);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
         };
         window.__onNativeBackupFileRead = (status, filename, content) => {
             if (status === "OK") {
@@ -2108,7 +2109,8 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             }
             const { stamp, pretty } = makeSaveStamp();
             const payload = JSON.stringify({ app: "truck-log", version: 1, exportedAt: pretty, data: dump }, null, 2);
-            const filename = `작업일지_${truckNumber || "2041"}_${stamp}.json`;
+            const hhmm = stamp.split("_")[1] || "";
+            const filename = `작업일지_${truckNumber || "2041"}_${month}${hhmm ? "_" + hhmm : ""}.json`;
             const res = exportFileHelper(payload, filename, "application/json");
             if (res.ok && navigator.canShare) {
                 try {
@@ -2128,7 +2130,8 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         try {
             const { stamp, pretty } = makeSaveStamp();
             const bytes = buildMonthXlsxBytes(month, truckNumber);
-            const filename = `작업일지_${truckNumber || "2041"}_${stamp}.xlsx`;
+            const hhmm = stamp.split("_")[1] || "";
+            const filename = `작업일지_${truckNumber || "2041"}_${month}${hhmm ? "_" + hhmm : ""}.xlsx`;
             const res = exportBytesOverwriteHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", month);
             try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
             if (onDataChange) onDataChange();
@@ -2190,7 +2193,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "저장 경로: ",
-                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월 (자동)`)),
+                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도 (자동)`)),
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
