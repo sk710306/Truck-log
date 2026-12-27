@@ -1319,20 +1319,24 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
     const storeKey = `settlement:${month}`;
     const [fixedItems, setFixedItems] = useState(null);
     const [variableItems, setVariableItems] = useState(null);
+    const dirtyRef = useRef(false);
     useEffect(() => {
         let live = true;
+        dirtyRef.current = false;
         setFixedItems(null);
         setVariableItems(null);
         storageGet(storeKey, null).then((v) => {
             if (!live)
                 return;
             if (v && Array.isArray(v.fixedItems)) {
-                // already in the new dynamic-list format
                 setFixedItems(v.fixedItems);
                 setVariableItems(Array.isArray(v.variableItems) ? v.variableItems : []);
             }
+            else if (v && Array.isArray(v.fixed)) {
+                setFixedItems(v.fixed);
+                setVariableItems(Array.isArray(v.variable) ? v.variable : []);
+            }
             else if (v && v.fixed) {
-                // migrate from the old fixed-shape format
                 const migratedFixed = DEFAULT_FIXED_LABELS.map((lab) => ({
                     id: uid(), label: lab, amount: v.fixed[["union", "lease", "insurance", "health", "pension", "gps", "accident"][DEFAULT_FIXED_LABELS.indexOf(lab)]] || "",
                 }));
@@ -1348,7 +1352,7 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
         return () => { live = false; };
     }, [storeKey]);
     useEffect(() => {
-        if (fixedItems === null || variableItems === null)
+        if (!dirtyRef.current || fixedItems === null || variableItems === null)
             return;
         const t = setTimeout(() => {
             storageSet(storeKey, { fixedItems, variableItems });
@@ -1359,12 +1363,15 @@ function SettlementSection({ month, totals, truckNumber, onNavigate }) {
         return React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: 30 } }, "\uBD88\uB7EC\uC624\uB294 \uC911\u2026");
     }
     function updateItem(list, setList, id, patch) {
+        dirtyRef.current = true;
         setList(list.map((it) => (it.id === id ? { ...it, ...patch } : it)));
     }
     function addItem(list, setList) {
+        dirtyRef.current = true;
         setList([...list, { id: uid(), label: "", amount: "" }]);
     }
     function removeItem(list, setList, id) {
+        dirtyRef.current = true;
         setList(list.filter((it) => it.id !== id));
     }
     const fixedItemsSum = fixedItems.reduce((s, it) => s + parseNum(it.amount), 0);
