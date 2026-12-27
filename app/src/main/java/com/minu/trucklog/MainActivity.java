@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         if (yr == null) {
             yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(new java.util.Date());
         }
-        return SUB_FOLDER + "/" + yr;
+        return SUB_FOLDER + "/" + yr + "년도";
     }
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
@@ -737,7 +737,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.67");
+        root.put("version", "1.0.68");
         root.put("data", dataObj);
         return root.toString();
     }
