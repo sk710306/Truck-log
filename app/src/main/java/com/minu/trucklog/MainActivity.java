@@ -22,6 +22,9 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.UUID;
+import java.util.Map;
+import java.util.HashMap;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
@@ -381,7 +384,7 @@ public class MainActivity extends Activity {
         }
         // Detect .xlsx (ZIP header PK\x03\x04) and convert sheet1 to CSV text
         if (raw.length >= 4 && raw[0] == 0x50 && raw[1] == 0x4B && raw[2] == 0x03 && raw[3] == 0x04) {
-            return xlsxBytesToCsv(raw);
+            return xlsxBytesToAppJsonOrCsv(raw, getDisplayName(uri));
         }
         return new String(raw, StandardCharsets.UTF_8);
     }
@@ -407,6 +410,306 @@ public class MainActivity extends Activity {
             return "\"" + v.replace("\"", "\"\"") + "\"";
         }
         return v;
+    }
+
+
+    private double parseNum(String s) {
+        if (s == null) return 0;
+        String clean = s.replaceAll("[^0-9.-]", "");
+        if (clean.isEmpty() || "-".equals(clean) || ".".equals(clean)) return 0;
+        try { return Double.parseDouble(clean); } catch (Exception e) { return 0; }
+    }
+
+    private String numStrOrEmpty(String s) {
+        double v = parseNum(s);
+        if (v == 0) return "";
+        if (v == Math.floor(v)) return String.valueOf((long) v);
+        return String.valueOf(v);
+    }
+
+    private String normDate(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})").matcher(t);
+        if (m.find()) {
+            return String.format("%s-%02d-%02d", m.group(1), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+        }
+        return t;
+    }
+
+    private List<List<String>> parseSheetXml(byte[] sheetBytes, List<String> sharedStrings, DocumentBuilderFactory dbf) throws Exception {
+        List<List<String>> rows = new ArrayList<>();
+        Document sheetDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(sheetBytes));
+        NodeList rowNodes = sheetDoc.getElementsByTagName("row");
+        for (int r = 0; r < rowNodes.getLength(); r++) {
+            Element rowEl = (Element) rowNodes.item(r);
+            NodeList cNodes = rowEl.getElementsByTagName("c");
+            List<String> cols = new ArrayList<>();
+            for (int ci = 0; ci < cNodes.getLength(); ci++) {
+                Element cEl = (Element) cNodes.item(ci);
+                String ref = cEl.getAttribute("r");
+                int idx = (ref != null && !ref.isEmpty()) ? colRefToIndex(ref) : cols.size();
+                while (cols.size() <= idx) cols.add("");
+                String type = cEl.getAttribute("t");
+                String val = "";
+                if ("inlineStr".equals(type)) {
+                    NodeList tList = cEl.getElementsByTagName("t");
+                    if (tList.getLength() > 0) val = tList.item(0).getTextContent();
+                } else if ("s".equals(type)) {
+                    NodeList vList = cEl.getElementsByTagName("v");
+                    if (vList.getLength() > 0) {
+                        int sIdx = Integer.parseInt(vList.item(0).getTextContent().trim());
+                        if (sIdx >= 0 && sIdx < sharedStrings.size()) val = sharedStrings.get(sIdx);
+                    }
+                } else {
+                    NodeList vList = cEl.getElementsByTagName("v");
+                    if (vList.getLength() > 0) val = vList.item(0).getTextContent();
+                }
+                cols.set(idx, val != null ? val.trim() : "");
+            }
+            rows.add(cols);
+        }
+        return rows;
+    }
+
+    private String cellAt(List<String> row, int i) {
+        return (row != null && i >= 0 && i < row.size()) ? row.get(i).trim() : "";
+    }
+
+    private String xlsxBytesToAppJsonOrCsv(byte[] zipBytes, String filename) throws Exception {
+        byte[] sharedStringsBytes = null;
+        byte[] workbookBytes = null;
+        byte[] relsBytes = null;
+        Map<String, byte[]> entryMap = new HashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName().replace(\x27\\\\\x27, \x27/\x27);
+                byte[] b = readAllBytes(zis);
+                entryMap.put(name, b);
+                if ("xl/sharedStrings.xml".equalsIgnoreCase(name)) sharedStringsBytes = b;
+                else if ("xl/workbook.xml".equalsIgnoreCase(name)) workbookBytes = b;
+                else if ("xl/_rels/workbook.xml.rels".equalsIgnoreCase(name)) relsBytes = b;
+                zis.closeEntry();
+            }
+        }
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setNamespaceAware(false);
+        List<String> sharedStrings = new ArrayList<>();
+        if (sharedStringsBytes != null) {
+            Document ssDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(sharedStringsBytes));
+            NodeList siList = ssDoc.getElementsByTagName("si");
+            for (int i = 0; i < siList.getLength(); i++) {
+                Element si = (Element) siList.item(i);
+                NodeList tList = si.getElementsByTagName("t");
+                StringBuilder sb = new StringBuilder();
+                for (int j = 0; j < tList.getLength(); j++) sb.append(tList.item(j).getTextContent());
+                sharedStrings.add(sb.toString());
+            }
+        }
+        Map<String, String> relTarget = new HashMap<>();
+        if (relsBytes != null) {
+            Document rDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(relsBytes));
+            NodeList rNodes = rDoc.getElementsByTagName("Relationship");
+            for (int i = 0; i < rNodes.getLength(); i++) {
+                Element el = (Element) rNodes.item(i);
+                String id = el.getAttribute("Id");
+                String tgt = el.getAttribute("Target").replace(\x27\\\\\x27, \x27/\x27);
+                if (tgt.startsWith("/")) tgt = tgt.substring(1);
+                if (!tgt.startsWith("xl/")) tgt = "xl/" + tgt;
+                relTarget.put(id, tgt);
+            }
+        }
+        Map<String, List<List<String>>> sheets = new HashMap<>();
+        if (workbookBytes != null) {
+            Document wbDoc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(workbookBytes));
+            NodeList sNodes = wbDoc.getElementsByTagName("sheet");
+            for (int i = 0; i < sNodes.getLength(); i++) {
+                Element el = (Element) sNodes.item(i);
+                String sName = el.getAttribute("name").trim();
+                String rId = el.getAttribute("r:id");
+                String path = relTarget.get(rId);
+                if (path == null) path = "xl/worksheets/sheet" + (i + 1) + ".xml";
+                byte[] sb = entryMap.get(path);
+                if (sb != null) {
+                    sheets.put(sName, parseSheetXml(sb, sharedStrings, dbf));
+                }
+            }
+        }
+        boolean isAppFormat = sheets.containsKey("환봉") || sheets.containsKey("고철") || sheets.containsKey("슈레더") || sheets.containsKey("연료") || sheets.containsKey("정비") || sheets.containsKey("결산");
+        if (!isAppFormat) {
+            return xlsxBytesToCsv(zipBytes);
+        }
+        String month = null;
+        String truckNo = "2041";
+        for (List<List<String>> rows : sheets.values()) {
+            if (!rows.isEmpty()) {
+                List<String> r0 = rows.get(0);
+                for (int i = 0; i < r0.size() - 1; i++) {
+                    String k = r0.get(i).trim();
+                    String v = r0.get(i + 1).trim();
+                    if ("대상월".equals(k) && v.matches("\\d{4}-\\d{2}")) month = v;
+                    if ("차량번호".equals(k) && !v.isEmpty()) truckNo = v;
+                }
+            }
+        }
+        if (month == null && filename != null) {
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4}-\\d{2})").matcher(filename);
+            if (m1.find()) month = m1.group(1);
+            else {
+                java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("(\\d{4})(\\d{2})\\d{2}").matcher(filename);
+                if (m2.find()) month = m2.group(1) + "-" + m2.group(2);
+            }
+        }
+        if (month == null) month = new SimpleDateFormat("yyyy-MM", Locale.KOREA).format(new Date());
+
+        JSONObject dataObj = new JSONObject();
+        dataObj.put("settings:truckNumber", truckNo);
+
+        if (sheets.containsKey("환봉")) {
+            JSONArray arr = new JSONArray();
+            List<List<String>> rows = sheets.get("환봉");
+            for (int r = 2; r < rows.size(); r++) {
+                List<String> row = rows.get(r);
+                String c0 = cellAt(row, 0);
+                if (c0.isEmpty() || c0.startsWith("합계")) continue;
+                String dt = normDate(c0);
+                if (!dt.matches("\\d{4}-\\d{2}-\\d{2}")) continue;
+                double fare = parseNum(cellAt(row, 6));
+                double vat = parseNum(cellAt(row, 7));
+                double rev = parseNum(cellAt(row, 8));
+                if (rev == 0) rev = fare + vat;
+                JSONObject o = new JSONObject();
+                o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                o.put("date", dt);
+                o.put("from", cellAt(row, 1));
+                o.put("to", cellAt(row, 2));
+                o.put("client", cellAt(row, 3));
+                o.put("item", cellAt(row, 4));
+                o.put("weight", (long) parseNum(cellAt(row, 5)));
+                o.put("fare", (long) fare);
+                o.put("vat", (long) vat);
+                o.put("revenue", (long) rev);
+                o.put("note", cellAt(row, 9));
+                arr.put(o);
+            }
+            dataObj.put("entries:" + month + ":hwanbong", arr);
+        }
+
+        String[] tKeys = new String[]{"gocheol", "shredder"};
+        String[] tNames = new String[]{"고철", "슈레더"};
+        for (int ti = 0; ti < 2; ti++) {
+            if (!sheets.containsKey(tNames[ti])) continue;
+            JSONArray arr = new JSONArray();
+            List<List<String>> rows = sheets.get(tNames[ti]);
+            for (int r = 2; r < rows.size(); r++) {
+                List<String> row = rows.get(r);
+                String c0 = cellAt(row, 0);
+                if (c0.isEmpty() || c0.startsWith("합계")) continue;
+                String dt = normDate(c0);
+                if (!dt.matches("\\d{4}-\\d{2}-\\d{2}")) continue;
+                double fare = parseNum(cellAt(row, 8));
+                double vat = parseNum(cellAt(row, 9));
+                double rev = parseNum(cellAt(row, 10));
+                if (rev == 0) rev = fare + vat;
+                JSONObject o = new JSONObject();
+                o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                o.put("date", dt);
+                o.put("from", cellAt(row, 1));
+                o.put("to", cellAt(row, 2));
+                o.put("client", cellAt(row, 3));
+                o.put("item", cellAt(row, 4));
+                o.put("loadWeight", (long) parseNum(cellAt(row, 5)));
+                o.put("lossWeight", (long) parseNum(cellAt(row, 6)));
+                o.put("deliverWeight", (long) parseNum(cellAt(row, 7)));
+                o.put("fare", (long) fare);
+                o.put("vat", (long) vat);
+                o.put("revenue", (long) rev);
+                o.put("note", cellAt(row, 11));
+                arr.put(o);
+            }
+            dataObj.put("entries:" + month + ":" + tKeys[ti], arr);
+        }
+
+        if (sheets.containsKey("연료")) {
+            JSONArray arr = new JSONArray();
+            List<List<String>> rows = sheets.get("연료");
+            for (int r = 2; r < rows.size(); r++) {
+                List<String> row = rows.get(r);
+                String c0 = cellAt(row, 0);
+                if (c0.isEmpty() || c0.startsWith("합계")) continue;
+                String dt = normDate(c0);
+                if (!dt.matches("\\d{4}-\\d{2}-\\d{2}")) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                o.put("date", dt);
+                o.put("dieselLiters", numStrOrEmpty(cellAt(row, 1)));
+                o.put("dieselAmount", numStrOrEmpty(cellAt(row, 2)));
+                o.put("subsidy", numStrOrEmpty(cellAt(row, 3)));
+                o.put("discount", numStrOrEmpty(cellAt(row, 4)));
+                o.put("ureaLiters", numStrOrEmpty(cellAt(row, 5)));
+                o.put("ureaAmount", numStrOrEmpty(cellAt(row, 6)));
+                o.put("note", cellAt(row, 8));
+                arr.put(o);
+            }
+            dataObj.put("entries:" + month + ":fuel", arr);
+        }
+
+        if (sheets.containsKey("정비")) {
+            JSONArray arr = new JSONArray();
+            List<List<String>> rows = sheets.get("정비");
+            for (int r = 2; r < rows.size(); r++) {
+                List<String> row = rows.get(r);
+                String c0 = cellAt(row, 0);
+                if (c0.isEmpty() || c0.startsWith("합계")) continue;
+                String dt = normDate(c0);
+                if (!dt.matches("\\d{4}-\\d{2}-\\d{2}")) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                o.put("date", dt);
+                o.put("item", cellAt(row, 1));
+                o.put("mileage", numStrOrEmpty(cellAt(row, 2)));
+                o.put("amount", numStrOrEmpty(cellAt(row, 3)));
+                o.put("note", cellAt(row, 4));
+                arr.put(o);
+            }
+            dataObj.put("entries:" + month + ":maintenance", arr);
+        }
+
+        if (sheets.containsKey("결산")) {
+            JSONArray fixed = new JSONArray();
+            JSONArray vari = new JSONArray();
+            List<List<String>> rows = sheets.get("결산");
+            for (int r = 2; r < rows.size(); r++) {
+                List<String> row = rows.get(r);
+                String cat = cellAt(row, 0);
+                String lbl = cellAt(row, 1);
+                String amt = numStrOrEmpty(cellAt(row, 2));
+                if ("고정비".equals(cat) && !lbl.isEmpty()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                    o.put("label", lbl);
+                    o.put("amount", amt);
+                    fixed.put(o);
+                } else if ("변동비".equals(cat) && !lbl.isEmpty()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                    o.put("label", lbl);
+                    o.put("amount", amt);
+                    vari.put(o);
+                }
+            }
+            JSONObject st = new JSONObject();
+            st.put("fixedItems", fixed);
+            st.put("variableItems", vari);
+            dataObj.put("settlement:" + month, st);
+        }
+
+        JSONObject root = new JSONObject();
+        root.put("app", "truck-log");
+        root.put("version", "1.0.59");
+        root.put("data", dataObj);
+        return root.toString();
     }
 
     private String xlsxBytesToCsv(byte[] zipBytes) throws Exception {
@@ -748,6 +1051,16 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public String parseXlsxBase64(String b64, String filename) {
+            try {
+                byte[] raw = Base64.decode(b64, Base64.DEFAULT);
+                return "OK:" + xlsxBytesToAppJsonOrCsv(raw, filename);
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
         }
 
         @JavascriptInterface
