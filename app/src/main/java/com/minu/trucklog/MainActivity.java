@@ -791,7 +791,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.73");
+        root.put("version", "1.0.74");
         root.put("data", dataObj);
         return root.toString();
     }
