@@ -431,7 +431,14 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     const [rows, setRows] = useState(null);
     const [open, setOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [expandedId, setExpandedId] = useState(null);
     const [form, setForm] = useState(blankForm());
+    const fmtMonthDay = (d) => {
+        if (!d) return "";
+        const p = String(d).split("-");
+        if (p.length === 3) return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+        return d;
+    };
     function blankForm() {
         const defaults = catKey === "shredder"
             ? { from: "이천", to: "군산", client: "인선모터스", item: "슈레더" }
@@ -657,39 +664,48 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                 " \uC6B4\uD589 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.",
                 React.createElement("br", null),
                 "\uC704 \uBC84\uD2BC\uC73C\uB85C \uCCAB \uAE30\uB85D\uC744 \uCD94\uAC00\uD558\uC138\uC694.")),
-            rows && rows.map((r) => (React.createElement("div", { key: r.id, className: "tl-rise", style: { background: "#fff", border: editingId === r.id ? `1.5px solid ${color}` : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px" } },
-                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start" } },
-                    React.createElement("div", null,
-                        React.createElement("div", { style: { fontSize: 13, fontWeight: 700 } },
-                            r.date,
-                            " \u00B7 ",
-                            r.client || "거래처 미입력"),
-                        React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
-                            r.from || "-",
-                            " \u2192 ",
-                            r.to || "-",
-                            " ",
-                            r.item ? `· ${r.item}` : ""),
-                        React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 }, className: "tl-mono" }, weighed
-                            ? `상차 ${won(r.loadWeight)}kg − 감량 ${won(r.lossWeight)}kg = 납품 ${won(r.deliverWeight)}kg`
-                            : `중량 ${won(r.weight)}kg`),
-                        r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
-                            "\uBE44\uACE0: ",
-                            r.note)),
-                    React.createElement("div", { style: { display: "flex", gap: 2 } },
-                        React.createElement("button", { onClick: () => startEdit(r), style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
-                            React.createElement(Pencil, { size: 16 })),
-                        React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) }))),
-                React.createElement("div", { className: "tl-mono", style: { display: "flex", gap: 14, marginTop: 8, fontSize: 12.5, borderTop: "1px dashed var(--line)", paddingTop: 8 } },
-                    React.createElement("span", null,
-                        "\uC6B4\uC784 ",
-                        won(r.fare)),
-                    React.createElement("span", null,
-                        "\uBD80\uAC00\uC138 ",
-                        won(r.vat)),
-                    React.createElement("span", { style: { fontWeight: 700, color: color } },
-                        "\uB9E4\uCD9C ",
-                        won(r.revenue))))))),
+            rows && rows.map((r) => {
+                const isHwanbong = catKey === "hwanbong";
+                const isExpanded = !isHwanbong || expandedId === r.id;
+                const displayDate = isHwanbong ? fmtMonthDay(r.date) : r.date;
+                return (React.createElement("div", { key: r.id, className: "tl-rise", onClick: isHwanbong ? () => setExpandedId((prev) => (prev === r.id ? null : r.id)) : undefined, style: { background: "#fff", border: editingId === r.id ? `1.5px solid ${color}` : "1.5px solid var(--line)", borderRadius: 12, padding: "12px 14px", cursor: isHwanbong ? "pointer" : "default" } },
+                    React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: isExpanded ? "flex-start" : "center" } },
+                        React.createElement("div", { style: { flex: 1, minWidth: 0 } },
+                            React.createElement("div", { style: { fontSize: 13.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 } },
+                                React.createElement("span", null,
+                                    displayDate,
+                                    " \u00B7 ",
+                                    r.client || "거래처 미입력")),
+                            isExpanded && React.createElement(React.Fragment, null,
+                                React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
+                                    r.from || "-",
+                                    " \u2192 ",
+                                    r.to || "-",
+                                    " ",
+                                    r.item ? `· ${r.item}` : ""),
+                                React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 }, className: "tl-mono" }, weighed
+                                    ? `상차 ${won(r.loadWeight)}kg − 감량 ${won(r.lossWeight)}kg = 납품 ${won(r.deliverWeight)}kg`
+                                    : `중량 ${won(r.weight)}kg`),
+                                r.note && React.createElement("div", { style: { fontSize: 12, color: "var(--sub)", marginTop: 2 } },
+                                    "\uBE44\uACE0: ",
+                                    r.note))),
+                        React.createElement("div", { style: { display: "flex", gap: 2, alignItems: "center", flexShrink: 0 } },
+                            isExpanded && React.createElement(React.Fragment, null,
+                                React.createElement("button", { onClick: (e) => { e.stopPropagation(); startEdit(r); }, style: { background: "none", border: "none", color: "var(--steel)", cursor: "pointer", padding: 4 } },
+                                    React.createElement(Pencil, { size: 16 })),
+                                React.createElement(ConfirmDeleteButton, { onConfirm: () => removeRow(r.id) })),
+                            isHwanbong && React.createElement(ChevronRight, { size: 16, style: { color: "var(--sub)", transform: isExpanded ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", marginLeft: 2 } }))),
+                    isExpanded && React.createElement("div", { className: "tl-mono", style: { display: "flex", gap: 14, marginTop: 8, fontSize: 12.5, borderTop: "1px dashed var(--line)", paddingTop: 8 } },
+                        React.createElement("span", null,
+                            "\uC6B4\uC784 ",
+                            won(r.fare)),
+                        React.createElement("span", null,
+                            "\uBD80\uAC00\uC138 ",
+                            won(r.vat)),
+                        React.createElement("span", { style: { fontWeight: 700, color: color } },
+                            "\uB9E4\uCD9C ",
+                            won(r.revenue)))));
+            }))),
         preview && (React.createElement(ImagePreviewModal, { url: preview.url, blob: preview.blob, filename: preview.filename, onClose: closePreview }))));
 }
 /**
