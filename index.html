@@ -1507,7 +1507,7 @@ function autoSaveMonthXlsx(month, truckNumber) {
         const { stamp, pretty } = makeSaveStamp();
         const tn = truckNumber || "2041";
         const bytes = buildMonthXlsxBytes(m, tn);
-        const filename = `작업일지_${m}_${tn}_${stamp}.xlsx`;
+        const filename = `작업일지_${tn}_${stamp}.xlsx`;
         const b64 = __bytesToBase64(bytes);
         window.AndroidBackup.saveBytesOverwrite(filename, b64, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", m);
         try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
@@ -1520,7 +1520,7 @@ function autoSaveMonthXlsx(month, truckNumber) {
                 }
             }
             const jsonText = JSON.stringify(backupObj, null, 2);
-            const jsonName = `작업일지_백업_${m}_${tn}_${stamp}.json`;
+            const jsonName = `작업일지_${tn}_${stamp}.json`;
             if (typeof window.AndroidBackup.saveTextOverwrite === "function") {
                 window.AndroidBackup.saveTextOverwrite(jsonName, jsonText, "application/json", m);
             } else {
@@ -1872,8 +1872,9 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     dump[k] = localStorage.getItem(k);
                 }
             }
-            const payload = JSON.stringify({ app: "truck-log", version: 1, exportedAt: new Date().toISOString(), data: dump }, null, 2);
-            const filename = `작업일지_백업_${new Date().toISOString().slice(0, 10)}.json`;
+            const { stamp, pretty } = makeSaveStamp();
+            const payload = JSON.stringify({ app: "truck-log", version: 1, exportedAt: pretty, data: dump }, null, 2);
+            const filename = `작업일지_${truckNumber || "2041"}_${stamp}.json`;
             const res = exportFileHelper(payload, filename, "application/json");
             if (res.ok && navigator.canShare) {
                 try {
@@ -1893,7 +1894,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         try {
             const { stamp, pretty } = makeSaveStamp();
             const bytes = buildMonthXlsxBytes(month, truckNumber);
-            const filename = `작업일지_${month}_${truckNumber || "2041"}_${stamp}.xlsx`;
+            const filename = `작업일지_${truckNumber || "2041"}_${stamp}.xlsx`;
             const res = exportBytesOverwriteHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", month);
             try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
             if (onDataChange) onDataChange();
