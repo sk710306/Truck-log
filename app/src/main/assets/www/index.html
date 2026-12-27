@@ -151,7 +151,36 @@ async function renderTableToBlob({ title, subtitle, headerColor, cols, rows, foo
     const headerH = 38;
     const rowH = 34;
     const footH = 28;
-    const tableW = cols.reduce((s, c) => s + c.width, 0);
+    const measureCanvas = document.createElement("canvas");
+    const mctx = measureCanvas.getContext("2d");
+    const autoCols = cols.map((c) => {
+        mctx.font = `700 13px ${FONT}`;
+        let maxW = mctx.measureText(String(c.label || "")).width;
+        mctx.font = `400 12.5px ${FONT}`;
+        rows.forEach((r, i) => {
+            const val = c.get(r, i);
+            const text = String(val !== null && val !== void 0 ? val : "-");
+            const w = mctx.measureText(text).width;
+            if (w > maxW)
+                maxW = w;
+        });
+        const cellPad = c.align === "left" ? 22 : 18;
+        const minW = c.minWidth || 42;
+        const maxCap = c.maxWidth || 360;
+        const w = Math.min(maxCap, Math.max(minW, Math.ceil(maxW + cellPad)));
+        return { ...c, width: w };
+    });
+    mctx.font = `700 16px ${FONT}`;
+    const titleW = mctx.measureText(String(title || "")).width;
+    mctx.font = `500 12px ${FONT}`;
+    const subW = mctx.measureText(String(subtitle || "")).width;
+    const rawTableW = autoCols.reduce((s, c) => s + c.width, 0);
+    const minTableW = Math.ceil(Math.max(titleW, subW));
+    if (rawTableW < minTableW && autoCols.length > 0) {
+        const extra = minTableW - rawTableW;
+        autoCols[autoCols.length - 1].width += extra;
+    }
+    const tableW = autoCols.reduce((s, c) => s + c.width, 0);
     const width = tableW + padX * 2;
     const height = titleH + headerH + rowH * rows.length + footH;
     const canvas = document.createElement("canvas");
@@ -176,7 +205,7 @@ async function renderTableToBlob({ title, subtitle, headerColor, cols, rows, foo
     ctx.font = `700 13px ${FONT}`;
     ctx.textAlign = "center";
     let x = padX;
-    cols.forEach((c) => {
+    autoCols.forEach((c) => {
         ctx.fillText(c.label, x + c.width / 2, y + headerH / 2 + 1);
         x += c.width;
     });
@@ -187,7 +216,7 @@ async function renderTableToBlob({ title, subtitle, headerColor, cols, rows, foo
         ctx.fillRect(padX, y, tableW, rowH);
         ctx.fillStyle = "#23262A";
         let cx = padX;
-        cols.forEach((c) => {
+        autoCols.forEach((c) => {
             const raw = c.get(r, i);
             ctx.textAlign = c.align || "center";
             const tx = c.align === "left" ? cx + 8 : cx + c.width / 2;
@@ -200,7 +229,7 @@ async function renderTableToBlob({ title, subtitle, headerColor, cols, rows, foo
     ctx.strokeStyle = "#DDD6C6";
     ctx.lineWidth = 1;
     let lineX = padX;
-    cols.forEach((c) => {
+    autoCols.forEach((c) => {
         lineX += c.width;
         ctx.beginPath();
         ctx.moveTo(lineX, titleH);
@@ -535,26 +564,34 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
         setExporting(true);
         setExportError(null);
         try {
+            const shortMD = (d) => {
+                const s = String(d || "");
+                const m = s.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+                if (m)
+                    return `${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
+                return s;
+            };
+            const fmtKg = (v) => `${won(v)}kg`;
             const cols = weighed
                 ? [
-                    { label: "순서", width: 44, get: (r, i) => i + 1 },
-                    { label: "일자", width: 84, get: (r) => r.date },
-                    { label: "출발지", width: 96, get: (r) => r.from },
-                    { label: "도착지", width: 96, get: (r) => r.to },
-                    { label: "업체명", width: 104, get: (r) => r.client },
-                    { label: "상차중량", width: 84, get: (r) => won(r.loadWeight) },
-                    { label: "감량", width: 64, get: (r) => won(r.lossWeight) },
-                    { label: "납품중량", width: 84, get: (r) => won(r.deliverWeight) },
-                    { label: "비고", width: 130, get: (r) => r.note, align: "left" },
+                    { label: "순서", minWidth: 38, get: (r, i) => i + 1 },
+                    { label: "일자", minWidth: 48, get: (r) => shortMD(r.date) },
+                    { label: "출발지", minWidth: 54, get: (r) => r.from },
+                    { label: "도착지", minWidth: 54, get: (r) => r.to },
+                    { label: "업체명", minWidth: 58, get: (r) => r.client },
+                    { label: "상차중량(kg)", minWidth: 74, get: (r) => fmtKg(r.loadWeight) },
+                    { label: "감량(kg)", minWidth: 56, get: (r) => fmtKg(r.lossWeight) },
+                    { label: "납품중량(kg)", minWidth: 74, get: (r) => fmtKg(r.deliverWeight) },
+                    { label: "비고", minWidth: 64, maxWidth: 360, get: (r) => r.note, align: "left" },
                 ]
                 : [
-                    { label: "순서", width: 44, get: (r, i) => i + 1 },
-                    { label: "일자", width: 84, get: (r) => r.date },
-                    { label: "출발지", width: 100, get: (r) => r.from },
-                    { label: "도착지", width: 100, get: (r) => r.to },
-                    { label: "업체명", width: 110, get: (r) => r.client },
-                    { label: "중량", width: 80, get: (r) => won(r.weight) },
-                    { label: "비고", width: 150, get: (r) => r.note, align: "left" },
+                    { label: "순서", minWidth: 38, get: (r, i) => i + 1 },
+                    { label: "일자", minWidth: 48, get: (r) => shortMD(r.date) },
+                    { label: "출발지", minWidth: 54, get: (r) => r.from },
+                    { label: "도착지", minWidth: 54, get: (r) => r.to },
+                    { label: "업체명", minWidth: 58, get: (r) => r.client },
+                    { label: "중량(kg)", minWidth: 68, get: (r) => fmtKg(r.weight) },
+                    { label: "비고", minWidth: 64, maxWidth: 360, get: (r) => r.note, align: "left" },
                 ];
             const { blob, dataUrl } = await renderTableToBlob({
                 title: `${truckNumber || "2041"} 차량 · ${label} 운행 일보`,
