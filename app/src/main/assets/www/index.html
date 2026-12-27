@@ -2148,45 +2148,50 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         if (onDataChange) onDataChange();
         setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} CSV 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
     }
-    function handleImportFile(e) {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const lower = String(file.name || "").toLowerCase();
-        if (lower.endsWith(".xlsx") && window.AndroidBackup && typeof window.AndroidBackup.parseXlsxBase64 === "function") {
-            const reader = new FileReader();
-            reader.onerror = () => {
-                setIoMsg("파일을 읽지 못했어요. 다시 선택해 주세요.");
-                e.target.value = "";
-            };
-            reader.onload = () => {
-                try {
-                    const dataUrl = String(reader.result || "");
+    async function handleImportFile(e) {
+        const files = Array.from((e.target && e.target.files) || []);
+        if (files.length === 0) return;
+        let okCount = 0;
+        let failCount = 0;
+        for (const file of files) {
+            const lower = String(file.name || "").toLowerCase();
+            try {
+                if (lower.endsWith(".xlsx") && window.AndroidBackup && typeof window.AndroidBackup.parseXlsxBase64 === "function") {
+                    const dataUrl = await new Promise((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onerror = () => reject(new Error("read_failed"));
+                        r.onload = () => resolve(String(r.result || ""));
+                        r.readAsDataURL(file);
+                    });
                     const comma = dataUrl.indexOf(",");
                     const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
                     const res = window.AndroidBackup.parseXlsxBase64(b64, file.name);
                     if (res && res.startsWith("OK:")) {
                         restoreJsonText(res.slice(3), file.name);
+                        okCount++;
                     } else {
-                        setIoMsg(`엑셀 변환 실패: ${res || "오류"}`);
+                        failCount++;
                     }
-                } catch (err) {
-                    setIoMsg(`엑셀 불러오기 오류: ${err && err.message ? err.message : err}`);
+                } else {
+                    const text = await new Promise((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onerror = () => reject(new Error("read_failed"));
+                        r.onload = () => resolve(String(r.result || ""));
+                        r.readAsText(file, "utf-8");
+                    });
+                    restoreJsonText(text, file.name);
+                    okCount++;
                 }
-                e.target.value = "";
-            };
-            reader.readAsDataURL(file);
-            return;
+            } catch (err) {
+                failCount++;
+            }
         }
-        const reader = new FileReader();
-        reader.onerror = () => {
-            setIoMsg("파일을 읽지 못했어요. 다시 선택해 주세요.");
-            e.target.value = "";
-        };
-        reader.onload = () => {
-            restoreJsonText(reader.result, file.name);
-            e.target.value = "";
-        };
-        reader.readAsText(file, "utf-8");
+        if (files.length > 1) {
+            setIoMsg(failCount === 0
+                ? `${okCount}개 파일을 한 번에 불러왔어요!`
+                : `${okCount}개 성공, ${failCount}개 실패했어요.`);
+        }
+        e.target.value = "";
     }
     return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14 } },
         React.createElement("div", { style: { background: "rgba(255,255,255,0.95)", border: "1.5px solid var(--line)", borderRadius: 16, padding: "14px", display: "flex", flexDirection: "column", gap: 10 } },
@@ -2220,7 +2225,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.xlsx / .json)"),
             (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: 2 } }, `최근 저장·백업: ${t}`) : null; })(),
-            React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
+            React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", multiple: true, onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg))));
 }
 /* ---------- Root App ---------- */

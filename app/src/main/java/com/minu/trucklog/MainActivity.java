@@ -791,7 +791,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.74");
+        root.put("version", "1.0.75");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -955,14 +955,25 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == DIRECT_RESTORE_REQ) {
-            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-                Uri fileUri = data.getData();
-                String name = getDisplayName(fileUri);
-                try {
-                    String text = readUriUtf8(fileUri);
-                    notifyDirectRestore("OK", name, text);
-                } catch (Exception e) {
-                    notifyDirectRestore("ERR", name, e.getMessage() != null ? e.getMessage() : "read_failed");
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                List<Uri> uris = new ArrayList<>();
+                if (data.getClipData() != null) {
+                    int cnt = data.getClipData().getItemCount();
+                    for (int i = 0; i < cnt; i++) {
+                        Uri u = data.getClipData().getItemAt(i).getUri();
+                        if (u != null) uris.add(u);
+                    }
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
+                for (Uri fileUri : uris) {
+                    String name = getDisplayName(fileUri);
+                    try {
+                        String text = readUriUtf8(fileUri);
+                        notifyDirectRestore("OK", name, text);
+                    } catch (Exception e) {
+                        notifyDirectRestore("ERR", name, e.getMessage() != null ? e.getMessage() : "read_failed");
+                    }
                 }
             }
             return;
@@ -1129,6 +1140,7 @@ public class MainActivity extends Activity {
                     Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
                     }
@@ -1138,6 +1150,7 @@ public class MainActivity extends Activity {
                         Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
                         fallback.addCategory(Intent.CATEGORY_OPENABLE);
                         fallback.setType("*/*");
+                        fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                         startActivityForResult(Intent.createChooser(fallback, "백업 파일 선택"), DIRECT_RESTORE_REQ);
                     } catch (Exception e2) {
                         notifyDirectRestore("ERR", "", "picker_failed: " + e2.getMessage());
