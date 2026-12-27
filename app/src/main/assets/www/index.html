@@ -2306,6 +2306,7 @@ function TruckLogApp() {
         autoSaveMonthXlsx(month, truckNumber);
         if (window.AndroidBackup && typeof window.AndroidBackup.exitApp === "function") {
             try {
+                window.__truckLogSkipNextPauseSave = true;
                 window.AndroidBackup.exitApp();
                 return;
             } catch (e) { /* fallback */ }
@@ -2348,7 +2349,13 @@ function TruckLogApp() {
         }
     }
     useEffect(() => {
-        window.__truckLogAutoSaveXlsx = () => { if (truckNumber) autoSaveMonthXlsx(month, truckNumber); };
+        window.__truckLogAutoSaveXlsx = () => {
+            if (window.__truckLogSkipNextPauseSave) {
+                window.__truckLogSkipNextPauseSave = false;
+                return;
+            }
+            if (truckNumber) autoSaveMonthXlsx(month, truckNumber);
+        };
     }, [month, truckNumber]);
     const refreshTotals = useCallback(async () => {
         if (truckNumber) scheduleAutoSaveXlsx(month, truckNumber);

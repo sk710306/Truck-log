@@ -199,7 +199,12 @@ public class MainActivity extends Activity {
         if (name == null) return null;
         String lower = name.toLowerCase();
         if (!name.startsWith("작업일지_") || !(lower.endsWith(".xlsx") || lower.endsWith(".json"))) return null;
-        // New format: 작업일지_차량번호_YYYYMMDD_HHMM.(xlsx|json)
+        // New format (v1.0.71+): 작업일지_차량번호_YYYY-MM_HHMM.(xlsx|json) or YYYY-MM.(xlsx|json)
+        java.util.regex.Matcher ymFmt = java.util.regex.Pattern.compile("_(20\\d{2})-(\\d{2})(?:_\\d{4})?\\.(?:xlsx|json)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(name);
+        if (ymFmt.find()) {
+            return ymFmt.group(1) + "-" + ymFmt.group(2);
+        }
+        // Previous format: 작업일지_차량번호_YYYYMMDD_HHMM.(xlsx|json)
         java.util.regex.Matcher newFmt = java.util.regex.Pattern.compile("_(\\d{4})(\\d{2})\\d{2}_\\d{4}\\.(?:xlsx|json)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(name);
         if (newFmt.find()) {
             return newFmt.group(1) + "-" + newFmt.group(2);
@@ -745,7 +750,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.71");
+        root.put("version", "1.0.72");
         root.put("data", dataObj);
         return root.toString();
     }
