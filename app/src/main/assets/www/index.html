@@ -563,7 +563,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                 rows,
                 footerNote: `총 ${rows.length}건 · ${truckNumber || "2041"} 차량 운행 일보`,
             });
-            setPreview({ url: dataUrl, blob, filename: `작업일지_${label}_${month}_${truckNumber || "2041"}.jpg` });
+            setPreview({ url: dataUrl, blob, filename: `작업일지_${label}_${truckNumber || "2041"}_${month}.jpg` });
         }
         catch (e) {
             console.error("이미지 생성 실패", e);
