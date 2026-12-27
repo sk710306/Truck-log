@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
         String lower = name.toLowerCase();
         if (!name.startsWith("작업일지_") || !(lower.endsWith(".xlsx") || lower.endsWith(".json"))) return null;
         // New format (v1.0.71+): 작업일지_차량번호_YYYY-MM_HHMM.(xlsx|json) or YYYY-MM.(xlsx|json)
-        java.util.regex.Matcher ymFmt = java.util.regex.Pattern.compile("_(20\\d{2})-(\\d{2})(?:_\\d{4})?\\.(?:xlsx|json)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(name);
+        java.util.regex.Matcher ymFmt = java.util.regex.Pattern.compile("_(20\\d{2})-(\\d{2})(?:_\\d{4})?(?:\\s*\\(\\d+\\))?\\.(?:xlsx|json)$", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(name);
         if (ymFmt.find()) {
             return ymFmt.group(1) + "-" + ymFmt.group(2);
         }
@@ -361,10 +361,11 @@ public class MainActivity extends Activity {
                 };
                 String selection = (keepMonth != null && isJson)
                     ? MediaStore.Downloads.DISPLAY_NAME + " LIKE ?"
-                    : MediaStore.Downloads.DISPLAY_NAME + " = ?";
+                    : MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                String baseNoExt = filename.replaceAll("\\.(?:xlsx|json)$", "");
                 String[] args = (keepMonth != null && isJson)
                     ? new String[]{ "작업일지_%.json" }
-                    : new String[]{ filename };
+                    : new String[]{ baseNoExt + "%" };
                 List<Uri> toDelete = new ArrayList<>();
                 try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
                     if (c != null) {
@@ -828,7 +829,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.76");
+        root.put("version", "1.0.77");
         root.put("data", dataObj);
         return root.toString();
     }
