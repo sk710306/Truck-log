@@ -223,17 +223,30 @@ public class MainActivity extends Activity {
     }
 
     private boolean overwriteDownloadUri(Uri uri, byte[] bytes) {
-        try {
-            ContentResolver resolver = getContentResolver();
-            try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
-                if (out == null) return false;
-                out.write(bytes);
-                out.flush();
-                return true;
-            }
-        } catch (Exception e) {
-            return false;
+        ContentResolver resolver = getContentResolver();
+        String[] modes = new String[]{ "rwt", "wt", "w" };
+        for (String mode : modes) {
+            try {
+                try (android.os.ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, mode)) {
+                    if (pfd != null) {
+                        try (FileOutputStream fos = new FileOutputStream(pfd.getFileDescriptor())) {
+                            fos.getChannel().truncate(0);
+                            fos.write(bytes);
+                            fos.flush();
+                            return true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) { }
+            try (OutputStream out = resolver.openOutputStream(uri, mode)) {
+                if (out != null) {
+                    out.write(bytes);
+                    out.flush();
+                    return true;
+                }
+            } catch (Exception ignored) { }
         }
+        return false;
     }
 
     private String extractMonthFromBackupName(String name) {
@@ -297,6 +310,29 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
+            }
+            Uri exactExisting = null;
+            List<Uri> extrasToDelete = new ArrayList<>();
+            try (Cursor c2 = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c2 != null) {
+                    while (c2.moveToNext()) {
+                        String docId = c2.getString(0);
+                        String name = c2.getString(1);
+                        if (name == null) continue;
+                        Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        if (name.equalsIgnoreCase(filename) && exactExisting == null) {
+                            exactExisting = docUri;
+                        } else if (toDelete.contains(docUri)) {
+                            extrasToDelete.add(docUri);
+                        }
+                    }
+                }
+            }
+            if (exactExisting != null && overwriteDownloadUri(exactExisting, bytes)) {
+                for (Uri u : extrasToDelete) {
+                    try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
+                }
+                return "OK:" + formatTreeLabel(treeUri) + "/" + filename;
             }
             for (Uri u : toDelete) {
                 try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
@@ -389,7 +425,8 @@ public class MainActivity extends Activity {
                             long id = c.getLong(0);
                             String name = c.getString(1);
                             String rel = c.getString(2);
-                            if (rel == null || !rel.contains(SUB_FOLDER)) continue;
+                            String __yrCheck = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
+                            if (rel == null || !rel.contains(__yrCheck)) continue;
                             boolean sameName = filename != null && filename.equals(name);
                             boolean sameMonthXlsx = false;
                             if (keepMonth != null && keepMonth.matches("\\d{4}-\\d{2}")) {
@@ -791,7 +828,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.75");
+        root.put("version", "1.0.76");
         root.put("data", dataObj);
         return root.toString();
     }
