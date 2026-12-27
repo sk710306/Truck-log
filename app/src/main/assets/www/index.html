@@ -1981,8 +1981,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
             try {
-                const yr = String(month || "").slice(0, 4);
-                if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") return window.AndroidBackup.getBackupFolderLabelForYear(yr) || "";
+                if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") return window.AndroidBackup.getBackupFolderLabelForYear(month || "") || "";
                 if (typeof window.AndroidBackup.getBackupFolderLabel === "function") return window.AndroidBackup.getBackupFolderLabel() || "";
             } catch (e) { return ""; }
         }
@@ -1991,9 +1990,8 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup) return;
         try {
-            const yr = String(month || "").slice(0, 4);
             if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") {
-                setBackupFolder(window.AndroidBackup.getBackupFolderLabelForYear(yr) || "");
+                setBackupFolder(window.AndroidBackup.getBackupFolderLabelForYear(month || "") || "");
             }
         } catch (e) { /* noop */ }
     }, [month, hasNativeBackup]);
@@ -2001,9 +1999,9 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup) return;
         window.__onBackupFolderPicked = (label) => {
-            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
+            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월`);
             setBackupList(null);
-            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월)로 되돌렸어요.`);
         };
         window.__onNativeBackupFileRead = (status, filename, content) => {
             if (status === "OK") {
@@ -2192,7 +2190,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "저장 경로: ",
-                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도 (자동)`)),
+                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도/${String(month || "").slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, "0")}월 (자동)`)),
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,

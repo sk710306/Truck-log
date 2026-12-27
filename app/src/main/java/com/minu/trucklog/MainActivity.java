@@ -52,26 +52,34 @@ public class MainActivity extends Activity {
 
     private String getYearBackupFolder(String monthOrHint) {
         String yr = null;
-        if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-\\d{2}$")) {
+        String mm = null;
+        if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-(\\d{2})$")) {
             yr = monthOrHint.substring(0, 4);
+            mm = monthOrHint.substring(5, 7);
         } else if (monthOrHint != null && monthOrHint.matches("^\\d{4}$")) {
             yr = monthOrHint;
         } else if (monthOrHint != null) {
-            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})-\\d{2}").matcher(monthOrHint);
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})-(\\d{2})").matcher(monthOrHint);
             if (m1.find()) {
                 yr = m1.group(1);
+                mm = m1.group(2);
             } else {
                 // Match YYYYMMDD_HHMM timestamp so vehicle number like 2041 is NEVER treated as a year
-                java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("_(\\d{4})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])_\\d{4}").matcher(monthOrHint);
+                java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("_(\\d{4})(0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])_\\d{4}").matcher(monthOrHint);
                 if (m2.find()) {
                     yr = m2.group(1);
+                    mm = m2.group(2);
                 }
             }
         }
+        java.util.Date now = new java.util.Date();
         if (yr == null) {
-            yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(new java.util.Date());
+            yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(now);
         }
-        return SUB_FOLDER + "/" + yr + "년도";
+        if (mm == null) {
+            mm = new java.text.SimpleDateFormat("MM", java.util.Locale.KOREA).format(now);
+        }
+        return SUB_FOLDER + "/" + yr + "년도/" + mm + "월";
     }
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
@@ -86,7 +94,7 @@ public class MainActivity extends Activity {
         // Auto-migrate legacy manual folder pointing to base "운송/작업일지백업" (no year subfolder)
         // so yearly auto-created folder Download/운송/작업일지백업/{YYYY} takes effect immediately.
         String legacyLabel = getPrefs().getString(KEY_TREE_LABEL, "");
-        if (legacyLabel != null && legacyLabel.matches(".*작업일지백업(?:/(?:\\d{4}(?:년도)?))?/?$")) {
+        if (legacyLabel != null && legacyLabel.matches(".*작업일지백업(?:/(?:\\d{4}(?:년도)?)(?:/\\d{2}월)?)?/?$")) {
             getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
         }
 
@@ -737,7 +745,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.69");
+        root.put("version", "1.0.70");
         root.put("data", dataObj);
         return root.toString();
     }
