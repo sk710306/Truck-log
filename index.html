@@ -2137,7 +2137,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         const lower = String(file.name || "").toLowerCase();
-        if (lower.endsWith(".xlsx") && window.TruckLogBackup && typeof window.TruckLogBackup.parseXlsxBase64 === "function") {
+        if (lower.endsWith(".xlsx") && window.AndroidBackup && typeof window.AndroidBackup.parseXlsxBase64 === "function") {
             const reader = new FileReader();
             reader.onerror = () => {
                 setIoMsg("파일을 읽지 못했어요. 다시 선택해 주세요.");
@@ -2148,7 +2148,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     const dataUrl = String(reader.result || "");
                     const comma = dataUrl.indexOf(",");
                     const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-                    const res = window.TruckLogBackup.parseXlsxBase64(b64, file.name);
+                    const res = window.AndroidBackup.parseXlsxBase64(b64, file.name);
                     if (res && res.startsWith("OK:")) {
                         restoreJsonText(res.slice(3), file.name);
                     } else {
