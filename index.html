@@ -2393,7 +2393,19 @@ function TruckLogApp() {
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 10 } },
                 React.createElement("button", { onClick: () => setMonth((m) => shiftMonth(m, -1)), style: { background: "rgba(255,255,255,.1)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
                     React.createElement(ChevronLeft, { size: 18 })),
-                React.createElement("span", { className: "tl-mono", style: { fontSize: 15, fontWeight: 700, minWidth: 110, textAlign: "center" } }, monthLabel(month)),
+                (() => {
+                    const [curY, curM] = month.split("-");
+                    const yNum = parseInt(curY, 10) || new Date().getFullYear();
+                    const years = [];
+                    for (let y = Math.min(2020, yNum); y <= Math.max(2030, yNum + 1); y++) years.push(String(y));
+                    const selStyle = { background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.28)", borderRadius: 8, padding: "5px 8px", fontSize: 14, fontWeight: 700, outline: "none", cursor: "pointer" };
+                    const optStyle = { color: "#111", background: "#fff" };
+                    return React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
+                        React.createElement("select", { "aria-label": "연도 선택", value: curY, onChange: (e) => setMonth(`${e.target.value}-${curM}`), style: selStyle, className: "tl-mono" },
+                            years.map((y) => React.createElement("option", { key: y, value: y, style: optStyle }, `${y}년`))),
+                        React.createElement("select", { "aria-label": "월 선택", value: curM, onChange: (e) => setMonth(`${curY}-${e.target.value}`), style: selStyle, className: "tl-mono" },
+                            Array.from({ length: 12 }, (_, idx) => String(idx + 1).padStart(2, "0")).map((mm) => React.createElement("option", { key: mm, value: mm, style: optStyle }, `${mm}월`))));
+                })(),
                 React.createElement("button", { onClick: () => setMonth((m) => shiftMonth(m, 1)), style: { background: "rgba(255,255,255,.1)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
                     React.createElement(ChevronRight, { size: 18 })))),
         React.createElement("div", { className: "tl-scroll", style: { flex: 1, overflowY: "auto", padding: "16px 14px 90px", position: "relative", zIndex: editModalOpen ? 100 : 1 }, onTouchStart: handleTouchStart, onTouchEnd: handleTouchEnd },
