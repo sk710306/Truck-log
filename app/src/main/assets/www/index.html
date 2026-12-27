@@ -1956,23 +1956,20 @@ function HomeScreen({ truckNumber, month, onSelect }) {
             React.createElement("div", { style: { fontSize: 12.5, color: "#F2760D", marginTop: 6 } }, "\uBA54\uB274\uB97C \uC120\uD0DD\uD558\uC138\uC694")),
         React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } }, TABS.map((t) => {
             const Icon = t.icon;
-            const isFull = t.key === "settings";
             return (React.createElement("button", { key: t.key, onClick: () => onSelect(t.key), style: {
-                    gridColumn: isFull ? "1 / -1" : undefined,
                     background: "rgba(255,255,255,0.9)", border: "1.5px solid var(--line)", borderRadius: 18,
-                    padding: isFull ? "16px 18px" : "24px 12px",
-                    display: "flex", flexDirection: isFull ? "row" : "column", alignItems: "center",
-                    justifyContent: isFull ? "center" : undefined, gap: isFull ? 12 : 10,
-                    cursor: "pointer",
+                    padding: "24px 12px",
+                    display: "flex", flexDirection: "column", alignItems: "center",
+                    gap: 10, cursor: "pointer",
                 } },
                 React.createElement("div", { style: {
-                        width: isFull ? 42 : 54, height: isFull ? 42 : 54, borderRadius: "50%", background: t.color,
+                        width: 54, height: 54, borderRadius: "50%", background: t.color,
                         display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0
                     } },
-                    React.createElement(Icon, { size: isFull ? 20 : 24 })),
-                React.createElement("div", { style: { display: "flex", flexDirection: "column", alignItems: isFull ? "flex-start" : "center", gap: 2 } },
+                    React.createElement(Icon, { size: 24 })),
+                React.createElement("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 2 } },
                     React.createElement("span", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, t.label),
-                    React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", textAlign: isFull ? "left" : "center" } }, t.desc))));
+                    React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", textAlign: "center" } }, t.desc))));
         }))));
 }
 /* ---------- Settings Screen (설정 · 저장) ---------- */
