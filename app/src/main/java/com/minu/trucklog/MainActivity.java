@@ -81,6 +81,81 @@ public class MainActivity extends Activity {
         }
         return SUB_FOLDER + "/" + yr + "년도";
     }
+
+    private String getYearMonthImageFolder(String monthOrHint) {
+        String yr = null;
+        String mm = null;
+        if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-(\\d{2})$")) {
+            yr = monthOrHint.substring(0, 4);
+            mm = monthOrHint.substring(5, 7);
+        } else if (monthOrHint != null) {
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})-(\\d{2})").matcher(monthOrHint);
+            if (m1.find()) {
+                yr = m1.group(1);
+                mm = m1.group(2);
+            } else {
+                java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("_(\\d{4})(0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])").matcher(monthOrHint);
+                if (m2.find()) {
+                    yr = m2.group(1);
+                    mm = m2.group(2);
+                }
+            }
+        }
+        java.util.Date now = new java.util.Date();
+        if (yr == null) {
+            yr = new java.text.SimpleDateFormat("yyyy", java.util.Locale.KOREA).format(now);
+        }
+        if (mm == null) {
+            mm = new java.text.SimpleDateFormat("MM", java.util.Locale.KOREA).format(now);
+        }
+        return IMAGE_SUB_FOLDER + "/" + yr + "년도/" + mm + "월";
+    }
+
+    private void cleanupImageDuplicates(String subFolder, String filename, Uri keepUri) {
+        if (filename == null || filename.trim().isEmpty()) return;
+        String baseNoExt = filename.replaceAll("(?i)\\.(?:jpg|jpeg|png)$", "");
+        String dupRegex = "(?i)^" + java.util.regex.Pattern.quote(baseNoExt) + "(?:\\s*\\(\\d+\\))?\\.(?:jpg|jpeg|png)$";
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                String[] projection = new String[]{
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.DISPLAY_NAME,
+                    MediaStore.Downloads.RELATIVE_PATH
+                };
+                String selection = MediaStore.Downloads.DISPLAY_NAME + " LIKE ?";
+                String[] args = new String[]{ baseNoExt + "%" };
+                List<Uri> toDelete = new ArrayList<>();
+                try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)) {
+                    if (c != null) {
+                        while (c.moveToNext()) {
+                            long id = c.getLong(0);
+                            String name = c.getString(1);
+                            String rel = c.getString(2);
+                            if (rel == null || !rel.contains(subFolder)) continue;
+                            if (name == null || !name.matches(dupRegex)) continue;
+                            Uri uri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                            if (keepUri != null && keepUri.equals(uri)) continue;
+                            toDelete.add(uri);
+                        }
+                    }
+                }
+                for (Uri u : toDelete) {
+                    try { resolver.delete(u, null, null); } catch (Exception ignored) {}
+                }
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder);
+                if (!dir.exists() || !dir.isDirectory()) return;
+                File[] files = dir.listFiles();
+                if (files == null) return;
+                for (File f : files) {
+                    if (f != null && f.isFile() && f.getName().matches(dupRegex) && !f.getName().equalsIgnoreCase(filename)) {
+                        try { f.delete(); } catch (Exception ignored) {}
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
     private static final String KEY_TREE_LABEL = "backup_tree_label";
@@ -829,7 +904,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.82");
+        root.put("version", "1.0.83");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1428,13 +1503,19 @@ public class MainActivity extends Activity {
                     b64 = b64.substring(comma + 1);
                 }
                 byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-                cleanupDownloadsByName(IMAGE_SUB_FOLDER, filename);
+                String imgFolder = getYearMonthImageFolder(filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri existing = findExistingDownloadUri(imgFolder, filename);
+                    if (existing != null && overwriteDownloadUri(existing, bytes)) {
+                        cleanupImageDuplicates(imgFolder, filename, existing);
+                        return "OK:Download/" + imgFolder + "/" + filename;
+                    }
+                    cleanupImageDuplicates(imgFolder, filename, null);
                     ContentResolver resolver = getContentResolver();
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
                     values.put(MediaStore.Downloads.MIME_TYPE, "image/jpeg");
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + IMAGE_SUB_FOLDER);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + imgFolder);
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return "ERR:insert_failed";
                     try (OutputStream out = resolver.openOutputStream(uri)) {
@@ -1442,9 +1523,10 @@ public class MainActivity extends Activity {
                         out.write(bytes);
                         out.flush();
                     }
-                    return "OK:Download/" + IMAGE_SUB_FOLDER + "/" + filename;
+                    return "OK:Download/" + imgFolder + "/" + filename;
                 } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), IMAGE_SUB_FOLDER);
+                    cleanupImageDuplicates(imgFolder, filename, null);
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), imgFolder);
                     if (!dir.exists() && !dir.mkdirs()) return "ERR:mkdir_failed";
                     File f = new File(dir, filename);
                     try (FileOutputStream out = new FileOutputStream(f)) {
