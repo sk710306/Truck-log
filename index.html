@@ -1136,6 +1136,7 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
     const [rows, setRows] = useState(null);
     const [query, setQuery] = useState("");
     const [sortDesc, setSortDesc] = useState(true);
+    const [showChart, setShowChart] = useState(false);
     useEffect(() => {
         setYear(parseInt(String(month || todayMonth()).slice(0, 4), 10) || new Date().getFullYear());
     }, [month]);
@@ -1171,6 +1172,17 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
         });
     const totalAmt = filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0);
     const allTotalAmt = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const chartMap = new Map();
+    filtered.forEach((r) => {
+        const key = String(r.item || "(항목 없음)").trim() || "(항목 없음)";
+        const prev = chartMap.get(key) || { label: key, amount: 0, count: 0 };
+        prev.amount += Number(r.amount) || 0;
+        prev.count += 1;
+        chartMap.set(key, prev);
+    });
+    const chartItems = Array.from(chartMap.values()).sort((a, b) => b.amount - a.amount || b.count - a.count);
+    const maxChartAmt = Math.max(1, ...chartItems.map((it) => it.amount));
+    const barColors = ["#2C7A54", "#3E5C76", "#D97706", "#0F766E", "#7C3AED", "#B45309", "#1D4ED8", "#BE123C"];
     return React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
         React.createElement("div", { style: { background: "#2C7A54", borderRadius: 16, padding: "16px 14px", color: "#fff" } },
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 } },
@@ -1189,18 +1201,22 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
                 React.createElement("div", { className: "tl-mono", style: { fontSize: 22, fontWeight: 800 } }, `${won(totalAmt)}원`)),
             q && React.createElement("div", { style: { fontSize: 11.5, opacity: 0.85, textAlign: "right", marginTop: 2 } },
                 `(${year}년 전체 정비비: ${won(allTotalAmt)}원)`)),
-        React.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
+        React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } },
             React.createElement("input", {
                 type: "text", value: query, onChange: (e) => setQuery(e.target.value),
-                placeholder: "정비 항목 · 비고 검색 (예: 오일, 타이어, 그리스)",
+                placeholder: "정비 항목 · 비고 검색",
                 style: {
-                    flex: 1, background: "#fff", border: "1.5px solid var(--line)", borderRadius: 10,
-                    padding: "10px 12px", fontSize: 13, outline: "none"
+                    flex: 1, minWidth: 0, background: "#fff", border: "1.5px solid var(--line)", borderRadius: 10,
+                    padding: "10px 11px", fontSize: 13, outline: "none"
                 }
             }),
+            React.createElement("button", { onClick: () => setShowChart(true), style: {
+                background: "#2C7A54", color: "#fff", border: "none", borderRadius: 10,
+                padding: "10px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap"
+            } }, "📊 그래프"),
             React.createElement("button", { onClick: () => setSortDesc((v) => !v), style: {
                 background: "#fff", color: "var(--ink)", border: "1.5px solid var(--line)", borderRadius: 10,
-                padding: "10px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap"
+                padding: "10px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap"
             } }, sortDesc ? "최신순" : "과거순")),
         filtered.length === 0
             ? React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "28px 10px", background: "#fff", borderRadius: 14, border: "1px dashed var(--line)" } },
@@ -1227,7 +1243,38 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
                             React.createElement("div", { style: { fontSize: 14, fontWeight: 700, color: "var(--ink)", wordBreak: "break-word" } }, r.item || "(항목 없음)"),
                             r.note && React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", marginTop: 2, wordBreak: "break-word" } }, r.note)),
                         React.createElement("div", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 800, color: "#2C7A54", whiteSpace: "nowrap" } },
-                            `${won(Number(r.amount) || 0)}원`)))));
+                            `${won(Number(r.amount) || 0)}원`)))),
+        showChart && React.createElement("div", { onClick: () => setShowChart(false), style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.55)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
+            React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: { width: "100%", maxWidth: 420, maxHeight: "82dvh", background: "#fff", borderRadius: 18, border: "1.5px solid var(--line)", padding: "16px 14px", boxShadow: "0 18px 42px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", gap: 10 } },
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 } },
+                    React.createElement("div", null,
+                        React.createElement("div", { className: "tl-display", style: { fontSize: 16.5, color: "var(--ink)" } }, `${year}년 항목별 정비 그래프`),
+                        React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", marginTop: 2 } },
+                            `${chartItems.length}개 항목 · 합계 ${won(totalAmt)}원` + (q ? ` (검색: ${query})` : ""))),
+                    React.createElement("button", { onClick: () => setShowChart(false), style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)", padding: 4 } },
+                        React.createElement(X, { size: 20 }))),
+                chartItems.length === 0
+                    ? React.createElement("div", { style: { textAlign: "center", color: "var(--sub)", fontSize: 13, padding: "28px 10px" } }, "표시할 정비 내역이 없어요.")
+                    : React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10, overflowY: "auto", paddingRight: 4, maxHeight: "56dvh" } },
+                        chartItems.map((it, idx) => {
+                            const widthPct = it.amount > 0 ? Math.max(4, Math.round((it.amount / maxChartAmt) * 100)) : 0;
+                            const sharePct = totalAmt > 0 ? ((it.amount / totalAmt) * 100).toFixed(1) : "0.0";
+                            const color = barColors[idx % barColors.length];
+                            return React.createElement("div", { key: `${it.label}_${idx}`, style: { display: "flex", flexDirection: "column", gap: 4 } },
+                                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 } },
+                                    React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: "var(--ink)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+                                        it.label,
+                                        React.createElement("span", { style: { fontSize: 11, fontWeight: 600, color: "var(--sub)", marginLeft: 5 } }, `${it.count}건`)),
+                                    React.createElement("div", { className: "tl-mono", style: { fontSize: 12.5, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap" } },
+                                        `${won(it.amount)}원`,
+                                        React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", marginLeft: 4 } }, `${sharePct}%`))),
+                                React.createElement("div", { style: { width: "100%", height: 14, background: "#F1EFE9", borderRadius: 7, overflow: "hidden" } },
+                                    React.createElement("div", { style: { width: `${widthPct}%`, height: "100%", background: color, borderRadius: 7, transition: "width 0.3s ease" } })));
+                        })),
+                React.createElement("button", { onClick: () => setShowChart(false), style: {
+                    background: "var(--ink)", color: "#fff", border: "none", borderRadius: 10,
+                    padding: "11px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", marginTop: 2
+                } }, "닫기"))));
 }
 /* ---------- Annual Summary (총결산) ---------- */
 function AnnualSummarySection({ month, truckNumber, onSelectMonth }) {
@@ -2126,7 +2173,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.87";
+    const APP_VERSION = "v1.0.88";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
