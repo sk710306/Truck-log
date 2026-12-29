@@ -499,7 +499,7 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
     }
     async function saveRow() {
         if (!form.date) { showToast("날짜를 입력해 주세요"); return; }
-        if (weighed && !form.deliverWeight) { showToast("납품중량(kg)을 입력해 주세요"); return; }
+        if (weighed && !form.deliverWeight && !(form.to && String(form.to).trim())) { showToast("납품중량(kg) 또는 도착지를 입력해 주세요"); return; }
         if (!weighed && !form.weight) { showToast("중량(kg)을 입력해 주세요"); return; }
         const { fare, vat, revenue } = calcVatRevenue(form.fare);
         const entry = { id: editingId || uid(), ...form, fare, vat, revenue };
@@ -684,14 +684,17 @@ function TransportSection({ catKey, label, color, weighed, month, truckNumber, o
                         flex: 1, background: "#fff", border: "1.5px solid var(--line)", color: "var(--sub)",
                         borderRadius: 10, padding: "12px", fontWeight: 700, fontSize: 14, cursor: "pointer"
                     } }, "\uCDE8\uC18C")),
-                React.createElement("button", { onClick: saveRow, disabled: !form.date || (weighed ? !form.deliverWeight : !form.weight), style: {
-                        flex: 2, background: (form.date && (weighed ? form.deliverWeight : form.weight)) ? color : "#C9C3B4",
-                        color: "#fff", border: "none", borderRadius: 10, padding: "12px", fontWeight: 700, fontSize: 14,
-                        cursor: (form.date && (weighed ? form.deliverWeight : form.weight)) ? "pointer" : "not-allowed", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
-                    } },
-                    React.createElement(Check, { size: 16 }),
-                    " ",
-                    editingId ? "수정 완료" : "저장")));
+                (() => {
+                    const canSave = Boolean(form.date && (weighed ? (form.deliverWeight || (form.to && String(form.to).trim())) : form.weight));
+                    return React.createElement("button", { onClick: saveRow, disabled: !canSave, style: {
+                            flex: 2, background: canSave ? color : "#C9C3B4",
+                            color: "#fff", border: "none", borderRadius: 10, padding: "12px", fontWeight: 700, fontSize: 14,
+                            cursor: canSave ? "pointer" : "not-allowed", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                        } },
+                        React.createElement(Check, { size: 16 }),
+                        " ",
+                        editingId ? "수정 완료" : "저장");
+                })()));
             return editingId
                 ? React.createElement("div", { onClick: closeForm, style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.52)", zIndex: 1000, display: "flex", alignItems: "flex-start", justifyContent: "center", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", padding: "16px 16px 40px" } }, formCard)
                 : formCard;
@@ -2123,6 +2126,8 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
+    const [showVersionInfo, setShowVersionInfo] = useState(false);
+    const APP_VERSION = "v1.0.84";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
@@ -2392,11 +2397,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                             background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
                             padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "기본 경로"))),
-            React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "엑셀 저장 · 복원"),
-            React.createElement("button", { onClick: handleExportXlsx, style: {
-                    background: "#1E6F46", color: "#fff", border: "none", borderRadius: 10,
-                    padding: "12px 10px", fontSize: 13.5, fontWeight: 800, cursor: "pointer"
-                } }, "엑셀(.xlsx) 저장"),
+            React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "백업 · 복원"),
             React.createElement("button", { onClick: () => {
                     if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
                         window.AndroidBackup.openBackupFilePicker();
@@ -2407,9 +2408,39 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.xlsx / .json)"),
+            React.createElement("button", { onClick: () => setShowVersionInfo(true), style: {
+                    background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
+                    padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                    display: "flex", alignItems: "center", justifyContent: "space-between", paddingLeft: 12, paddingRight: 12
+                } },
+                React.createElement("span", null, "버전 정보"),
+                React.createElement("span", { style: { fontFamily: "'Roboto Mono',monospace", fontSize: 12, color: "var(--sub)" } }, APP_VERSION + " ›")),
             (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: 2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", multiple: true, onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
-            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg))));
+            ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
+        React.createElement("div", { style: { textAlign: "center", fontSize: 11.5, color: "var(--sub)", padding: "8px 0 4px", fontWeight: 600 } }, "제작자: 김민우 (with 코라)"),
+        showVersionInfo && React.createElement("div", { onClick: () => setShowVersionInfo(false), style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.52)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+            React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: { width: "100%", maxWidth: 380, background: "#fff", borderRadius: 16, border: "1.5px solid var(--line)", padding: "18px 16px", boxShadow: "0 18px 42px rgba(0,0,0,0.28)", display: "flex", flexDirection: "column", gap: 10 } },
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                    React.createElement("div", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, `차량 운행 일보 ${APP_VERSION}`),
+                    React.createElement("button", { onClick: () => setShowVersionInfo(false), style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)" } },
+                        React.createElement(X, { size: 20 }))),
+                React.createElement("div", { style: { fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6, maxHeight: "55dvh", overflowY: "auto" } },
+                    React.createElement("div", { style: { background: "#F6F3EC", borderRadius: 10, padding: "10px 12px" } },
+                        React.createElement("b", null, "v1.0.84 (최신)"),
+                        React.createElement("div", { style: { marginTop: 3, color: "var(--sub)", whiteSpace: "pre-line" } }, "· 고철·슈레더 시트에서 도착지만 입력해도 저장 가능\n· 설정 화면에서 엑셀 저장 버튼 정리\n· 버전 정보 버튼 및 제작자 표기 추가")),
+                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
+                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.83"), " · 이미지 저장 연/월 폴더(운송/이미지/YYYY년도/MM월/) 분리 및 중복 덮어쓰기"),
+                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
+                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.82"), " · 이미지 표 일자 MM/DD, 중량 kg 단위, 글자 길이에 맞춘 칸 너비 자동 조절"),
+                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
+                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.81"), " · 메인 화면 3×3 메뉴 버튼 정렬"),
+                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
+                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.80"), " · 연간 정비통합 시트 신설(검색·정렬·총액)")),
+                React.createElement("button", { onClick: () => setShowVersionInfo(false), style: {
+                        background: "var(--ink)", color: "#fff", border: "none", borderRadius: 10,
+                        padding: "11px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", marginTop: 4
+                    } }, "닫기")))));
 }
 /* ---------- Root App ---------- */
 function TruckLogApp() {
