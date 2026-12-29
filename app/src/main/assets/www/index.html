@@ -2126,7 +2126,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.86";
+    const APP_VERSION = "v1.0.87";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
@@ -2380,7 +2380,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         }
         e.target.value = "";
     }
-    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14 } },
+    return (React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 14, minHeight: "calc(100dvh - 210px)" } },
         React.createElement("div", { style: { background: "rgba(255,255,255,0.95)", border: "1.5px solid var(--line)", borderRadius: 16, padding: "14px", display: "flex", flexDirection: "column", gap: 10 } },
             React.createElement("div", { className: "tl-display", style: { fontSize: 15, color: "var(--ink)" } }, "저장"),
             hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
@@ -2407,18 +2407,18 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     background: "#FCFBF8", color: "var(--ink)", border: "1.5px dashed var(--line)", borderRadius: 10,
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.xlsx / .json)"),
+            (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: -2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,
-                    display: "flex", alignItems: "center", justifyContent: "space-between"
+                    display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 2
                 } },
                 React.createElement("span", null, "버전 정보"),
                 React.createElement("span", { style: { fontFamily: "'Roboto Mono',monospace", fontSize: 12, color: "var(--sub)" } }, APP_VERSION)),
-            (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: 2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", multiple: true, onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
-        React.createElement("div", { style: { display: "flex", justifyContent: "center", padding: "8px 0 4px" } },
-            React.createElement("span", { style: { background: "#FFE066", color: "#6A1B9A", fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 10, letterSpacing: "0.02em" } }, "제작자: 김민우 (with 코라)"))));
+        React.createElement("div", { style: { marginTop: "auto", display: "flex", justifyContent: "center", padding: "12px 0 6px" } },
+            React.createElement("span", { style: { background: "#FFE066", color: "#6A1B9A", fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 10, letterSpacing: "0.02em" } }, "제작자: 김민우"))));
 }
 /* ---------- Root App ---------- */
 function TruckLogApp() {
