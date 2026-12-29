@@ -1172,15 +1172,44 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
         });
     const totalAmt = filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0);
     const allTotalAmt = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const normalizeMaintGroup = (rawItem) => {
+        const s = String(rawItem || "(항목 없음)").trim() || "(항목 없음)";
+        const ns = s.replace(/\s+/g, "").toLowerCase();
+        const rules = [
+            { group: "엔진오일 · 필터", keys: ["엔진오일", "엔진오", "오일필터", "연료필터", "에어필터", "에어크리너", "오일교환", "오일교체", "오일보충", "오일세퍼레이터", "수분분리기"] },
+            { group: "타이어 · 휠", keys: ["타이어", "빵구", "펑크", "휠", "얼라이", "얼라인", "위치교환", "허브", "베어링", "너트", "볼트"] },
+            { group: "브레이크 · 에어", keys: ["브레이크", "라이닝", "패드", "드럼", "디스크", "챔버", "리타더", "에어드라이", "에어탱크", "에어호스", "에어라인", "에어누기", "컴프레샤", "콤프", "마스터실린더", "캘리퍼"] },
+            { group: "요소수 · 배기(DPF)", keys: ["요소수", "dpf", "scr", "egr", "인젝터", "녹스", "nox", "배기", "마후라", "머플러", "센서"] },
+            { group: "전기 · 램프 · 배터리", keys: ["배터리", "밧데리", "전구", "램프", "라이트", "미등", "깜빡이", "후미등", "제동등", "작업등", "led", "배선", "휴즈", "퓨즈", "알터", "제네레", "스타트", "세루", "전기", "블랙박스", "경광등", "스위치", "릴레이"] },
+            { group: "냉각 · 에어컨 · 히터", keys: ["에어컨", "히터", "냉각수", "부동액", "라디에", "워터펌프", "서모스탯", "냉매", "가스충전", "팬벨트", "벨트", "호스"] },
+            { group: "유압 · 호스 · 오일류", keys: ["유압", "미션오일", "데후오일", "파워오일", "기어오일", "구리스", "그리스", "실린더", "리프트", "덤프", "pto", "씰", "오링", "리데나"] },
+            { group: "하체 · 서스펜션 · 조향", keys: ["판스프링", "스프링", "쇼바", "부싱", "쇼크", "킹핀", "타이로드", "드래그링크", "볼조인트", "마운트", "미미", "조향", "핸들", "기어박스", "판넬", "프레임"] },
+            { group: "적재함 · 공구 · 소모품", keys: ["슬링바", "라쳇", "로프", "깔깔이", "갑바", "방수포", "와이퍼", "워셔액", "사이드미러", "백미러", "거울", "유리", "썬팅", "문짝", "도어", "손잡이", "범퍼", "흙받이", "공구", "매트", "시트", "적재함", "용접", "보강"] },
+            { group: "정기검사 · 정비소 점검", keys: ["정기검사", "종합검사", "환경검사", "자동차검사", "검사비", "검사", "점검", "스캔", "진단", "출장비", "공임"] },
+        ];
+        for (const rule of rules) {
+            if (rule.keys.some((k) => ns.includes(k))) return rule.group;
+        }
+        const stripped = s
+            .replace(/\([^)]*\)/g, "")
+            .replace(/(교환|교체|수리|정비|점검|주입|보충|세척|청소|장착|부착|용접|작업|수선|구매|구입|충전|보강|제작|조정|탈부착)$/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        return stripped || s;
+    };
     const chartMap = new Map();
     filtered.forEach((r) => {
-        const key = String(r.item || "(항목 없음)").trim() || "(항목 없음)";
-        const prev = chartMap.get(key) || { label: key, amount: 0, count: 0 };
+        const rawLabel = String(r.item || "(항목 없음)").trim() || "(항목 없음)";
+        const key = normalizeMaintGroup(rawLabel);
+        const prev = chartMap.get(key) || { label: key, amount: 0, count: 0, subLabels: new Set() };
         prev.amount += Number(r.amount) || 0;
         prev.count += 1;
+        prev.subLabels.add(rawLabel);
         chartMap.set(key, prev);
     });
-    const chartItems = Array.from(chartMap.values()).sort((a, b) => b.amount - a.amount || b.count - a.count);
+    const chartItems = Array.from(chartMap.values())
+        .map((it) => ({ ...it, subList: Array.from(it.subLabels) }))
+        .sort((a, b) => b.amount - a.amount || b.count - a.count);
     const maxChartAmt = Math.max(1, ...chartItems.map((it) => it.amount));
     const barColors = ["#2C7A54", "#3E5C76", "#D97706", "#0F766E", "#7C3AED", "#B45309", "#1D4ED8", "#BE123C"];
     return React.createElement("div", { className: "tl-rise", style: { display: "flex", flexDirection: "column", gap: 12 } },
@@ -1269,7 +1298,10 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
                                         `${won(it.amount)}원`,
                                         React.createElement("span", { style: { fontSize: 11, color: "var(--sub)", marginLeft: 4 } }, `${sharePct}%`))),
                                 React.createElement("div", { style: { width: "100%", height: 14, background: "#F1EFE9", borderRadius: 7, overflow: "hidden" } },
-                                    React.createElement("div", { style: { width: `${widthPct}%`, height: "100%", background: color, borderRadius: 7, transition: "width 0.3s ease" } })));
+                                    React.createElement("div", { style: { width: `${widthPct}%`, height: "100%", background: color, borderRadius: 7, transition: "width 0.3s ease" } })),
+                                it.subList && (it.subList.length > 1 || (it.subList.length === 1 && it.subList[0] !== it.label)) &&
+                                    React.createElement("div", { style: { fontSize: 10.5, color: "var(--sub)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } },
+                                        "포함: " + it.subList.slice(0, 4).join(", ") + (it.subList.length > 4 ? ` 외 ${it.subList.length - 4}건` : "")));
                         })),
                 React.createElement("button", { onClick: () => setShowChart(false), style: {
                     background: "var(--ink)", color: "#fff", border: "none", borderRadius: 10,
@@ -2173,7 +2205,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.89";
+    const APP_VERSION = "v1.0.90";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
