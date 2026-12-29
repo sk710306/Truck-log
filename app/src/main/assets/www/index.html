@@ -2173,7 +2173,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.88";
+    const APP_VERSION = "v1.0.89";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
@@ -2656,7 +2656,7 @@ function TruckLogApp() {
                         marginLeft: "auto", background: "var(--rust)", border: "none", borderRadius: 8,
                         padding: "7px 12px", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer", flexShrink: 0
                     } }, "\uC885\uB8CC"))),
-            React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 10 } },
+            tab !== "annual" && tab !== "maint_annual" && tab !== "settings" && React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 10 } },
                 React.createElement("button", { onClick: () => setMonth((m) => shiftMonth(m, -1)), style: { background: "rgba(255,255,255,.1)", border: "none", borderRadius: 8, padding: 6, color: "#fff", cursor: "pointer" } },
                     React.createElement(ChevronLeft, { size: 18 })),
                 (() => {
