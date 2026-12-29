@@ -2127,7 +2127,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
     const [showVersionInfo, setShowVersionInfo] = useState(false);
-    const APP_VERSION = "v1.0.84";
+    const APP_VERSION = "v1.0.85";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
@@ -2418,25 +2418,18 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: 2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", multiple: true, onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
-        React.createElement("div", { style: { textAlign: "center", fontSize: 11.5, color: "var(--sub)", padding: "8px 0 4px", fontWeight: 600 } }, "제작자: 김민우 (with 코라)"),
+        React.createElement("div", { style: { display: "flex", justifyContent: "center", padding: "8px 0 4px" } },
+            React.createElement("span", { style: { background: "#FFE066", color: "#6A1B9A", fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 10, letterSpacing: "0.02em" } }, "제작자: 김민우 (with 코라)")),
         showVersionInfo && React.createElement("div", { onClick: () => setShowVersionInfo(false), style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.52)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
             React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: { width: "100%", maxWidth: 380, background: "#fff", borderRadius: 16, border: "1.5px solid var(--line)", padding: "18px 16px", boxShadow: "0 18px 42px rgba(0,0,0,0.28)", display: "flex", flexDirection: "column", gap: 10 } },
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
                     React.createElement("div", { className: "tl-display", style: { fontSize: 16, color: "var(--ink)" } }, `차량 운행 일보 ${APP_VERSION}`),
                     React.createElement("button", { onClick: () => setShowVersionInfo(false), style: { background: "none", border: "none", cursor: "pointer", color: "var(--sub)" } },
                         React.createElement(X, { size: 20 }))),
-                React.createElement("div", { style: { fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6, maxHeight: "55dvh", overflowY: "auto" } },
+                React.createElement("div", { style: { fontSize: 12.5, color: "var(--ink)", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 } },
                     React.createElement("div", { style: { background: "#F6F3EC", borderRadius: 10, padding: "10px 12px" } },
-                        React.createElement("b", null, "v1.0.84 (최신)"),
-                        React.createElement("div", { style: { marginTop: 3, color: "var(--sub)", whiteSpace: "pre-line" } }, "· 고철·슈레더 시트에서 도착지만 입력해도 저장 가능\n· 설정 화면에서 엑셀 저장 버튼 정리\n· 버전 정보 버튼 및 제작자 표기 추가")),
-                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
-                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.83"), " · 이미지 저장 연/월 폴더(운송/이미지/YYYY년도/MM월/) 분리 및 중복 덮어쓰기"),
-                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
-                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.82"), " · 이미지 표 일자 MM/DD, 중량 kg 단위, 글자 길이에 맞춘 칸 너비 자동 조절"),
-                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
-                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.81"), " · 메인 화면 3×3 메뉴 버튼 정렬"),
-                    React.createElement("div", { style: { padding: "2px 4px", color: "var(--sub)" } },
-                        React.createElement("b", { style: { color: "var(--ink)" } }, "v1.0.80"), " · 연간 정비통합 시트 신설(검색·정렬·총액)")),
+                        React.createElement("b", null, `${APP_VERSION} (최신)`),
+                        React.createElement("div", { style: { marginTop: 4, color: "var(--sub)", whiteSpace: "pre-line" } }, "· 버전 정보 팝업에 최신 버전만 표시\n· 제작자 표기 스타일 변경(노란 바탕·보라색 글씨)\n· 고철·슈레더 도착지만 입력해도 저장 가능"))),
                 React.createElement("button", { onClick: () => setShowVersionInfo(false), style: {
                         background: "var(--ink)", color: "#fff", border: "none", borderRadius: 10,
                         padding: "11px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", marginTop: 4
