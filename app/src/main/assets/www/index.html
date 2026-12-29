@@ -762,7 +762,7 @@ function ConfirmDeleteButton({ onConfirm, size = 17 }) {
             } },
             React.createElement(Trash2, { size: size })),
         open && (React.createElement("div", { onClick: () => setOpen(false), style: {
-                position: "fixed", inset: 0, maxWidth: 480, margin: "0 auto", background: "rgba(20,18,14,0.55)", zIndex: 60,
+                position: "fixed", inset: 0, maxWidth: "100%", margin: "0 auto", background: "rgba(20,18,14,0.55)", zIndex: 60,
                 display: "flex", alignItems: "center", justifyContent: "center", padding: 24
             } },
             React.createElement("div", { onClick: (e) => e.stopPropagation(), className: "tl-rise", style: { background: "#fff", borderRadius: 16, padding: "22px 20px", width: "100%", maxWidth: 300, textAlign: "center" } },
@@ -1274,7 +1274,7 @@ function AnnualMaintenanceSection({ month, onSelectMonth }) {
                         React.createElement("div", { className: "tl-mono", style: { fontSize: 14.5, fontWeight: 800, color: "#2C7A54", whiteSpace: "nowrap" } },
                             `${won(Number(r.amount) || 0)}원`)))),
         showChart && React.createElement("div", { onClick: () => setShowChart(false), style: { position: "fixed", inset: 0, background: "rgba(26,28,31,0.55)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
-            React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: { width: "100%", maxWidth: 420, maxHeight: "82dvh", background: "#fff", borderRadius: 18, border: "1.5px solid var(--line)", padding: "16px 14px", boxShadow: "0 18px 42px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", gap: 10 } },
+            React.createElement("div", { className: "tl-rise", onClick: (e) => e.stopPropagation(), style: { width: "100%", maxWidth: "min(92vw, 600px)", maxHeight: "86dvh", background: "#fff", borderRadius: 18, border: "1.5px solid var(--line)", padding: "16px 14px", boxShadow: "0 18px 42px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", gap: 10 } },
                 React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 } },
                     React.createElement("div", null,
                         React.createElement("div", { className: "tl-display", style: { fontSize: 16.5, color: "var(--ink)" } }, `${year}년 항목별 정비 그래프`),
@@ -2205,7 +2205,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.90";
+    const APP_VERSION = "v1.0.91";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
@@ -2653,10 +2653,10 @@ function TruckLogApp() {
         storageGet("settings:truckNumber", "2041").then((v) => setTruckNumber(v));
     }, [tab, month, dataVersion, refreshTotals]);
     const activeTab = TABS.find((t) => t.key === tab);
-    return (React.createElement("div", { className: "tlapp", style: { minHeight: "100vh", display: "flex", flexDirection: "column", maxWidth: 480, margin: "0 auto", position: "relative" } },
+    return (React.createElement("div", { className: "tlapp", style: { minHeight: "100vh", display: "flex", flexDirection: "column", width: "100%", maxWidth: 960, margin: "0 auto", position: "relative" } },
         React.createElement("style", null, FONT_STYLE),
         React.createElement("div", { style: {
-                position: "fixed", inset: 0, maxWidth: 480, margin: "0 auto",
+                position: "fixed", inset: 0, maxWidth: "100%", margin: "0 auto",
                 backgroundImage: `url(${HOME_BG_IMAGE})`,
                 backgroundSize: "cover", backgroundPosition: "68% 85%", backgroundRepeat: "no-repeat",
                 opacity: 0.8, zIndex: 0, pointerEvents: "none",
@@ -2734,7 +2734,7 @@ function TruckLogApp() {
                 React.createElement("span", { style: { fontSize: 9.5, fontWeight: active ? 700 : 500, letterSpacing: "-0.3px" } }, t.label)));
         }))),
         showExitHelp && (React.createElement("div", { onClick: () => setShowExitHelp(false), style: {
-                position: "fixed", inset: 0, maxWidth: 480, margin: "0 auto", background: "rgba(20,18,14,0.6)", zIndex: 70,
+                position: "fixed", inset: 0, maxWidth: "100%", margin: "0 auto", background: "rgba(20,18,14,0.6)", zIndex: 70,
                 display: "flex", alignItems: "center", justifyContent: "center", padding: 24
             } },
             React.createElement("div", { onClick: (e) => e.stopPropagation(), className: "tl-rise", style: { background: "#fff", borderRadius: 16, padding: "22px 20px", width: "100%", maxWidth: 320, textAlign: "center" } },
