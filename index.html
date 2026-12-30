@@ -2205,8 +2205,9 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.91";
+    const APP_VERSION = "v1.0.92";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
+    const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
         if (hasNativeBackup) {
             try {
@@ -2216,21 +2217,44 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         }
         return "";
     });
+    const [imageFolder, setImageFolder] = useState(() => {
+        if (hasNativeImageFolder) {
+            try {
+                if (typeof window.AndroidBackup.getImageFolderLabelForMonth === "function") return window.AndroidBackup.getImageFolderLabelForMonth(month || "") || "";
+                if (typeof window.AndroidBackup.getImageFolderLabel === "function") return window.AndroidBackup.getImageFolderLabel() || "";
+            } catch (e) { return ""; }
+        }
+        return "";
+    });
     useEffect(() => {
-        if (!hasNativeBackup) return;
-        try {
-            if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") {
-                setBackupFolder(window.AndroidBackup.getBackupFolderLabelForYear(month || "") || "");
-            }
-        } catch (e) { /* noop */ }
-    }, [month, hasNativeBackup]);
+        if (hasNativeBackup) {
+            try {
+                if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") {
+                    setBackupFolder(window.AndroidBackup.getBackupFolderLabelForYear(month || "") || "");
+                }
+            } catch (e) { /* noop */ }
+        }
+        if (hasNativeImageFolder) {
+            try {
+                if (typeof window.AndroidBackup.getImageFolderLabelForMonth === "function") {
+                    setImageFolder(window.AndroidBackup.getImageFolderLabelForMonth(month || "") || "");
+                }
+            } catch (e) { /* noop */ }
+        }
+    }, [month, hasNativeBackup, hasNativeImageFolder]);
     const [backupList, setBackupList] = useState(null);
     useEffect(() => {
-        if (!hasNativeBackup) return;
+        if (!hasNativeBackup && !hasNativeImageFolder) return;
         window.__onBackupFolderPicked = (label) => {
             setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
             setBackupList(null);
             setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
+        };
+        window.__onImageFolderPicked = (label) => {
+            const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth();
+            const defLabel = `Download/운송/이미지/${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월`;
+            setImageFolder(label || defLabel);
+            setIoMsg(label ? `이미지 저장 경로를 변경했어요: ${label}` : `기본 이미지 저장 경로(${defLabel})로 되돌렸어요.`);
         };
         window.__onNativeBackupFileRead = (status, filename, content) => {
             if (status === "OK") {
@@ -2273,10 +2297,11 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         };
         return () => {
             if (window.__onBackupFolderPicked) delete window.__onBackupFolderPicked;
+            if (window.__onImageFolderPicked) delete window.__onImageFolderPicked;
             if (window.__onNativeBackupFileRead) delete window.__onNativeBackupFileRead;
             if (window.__onNativeBackupFilesRead) delete window.__onNativeBackupFilesRead;
         };
-    }, [hasNativeBackup, month, onDataChange]);
+    }, [hasNativeBackup, hasNativeImageFolder, month, onDataChange]);
     function restoreJsonText(rawText, filename, silentBatch) {
         try {
             const clean = String(rawText || "").replace(/^\uFEFF/, "").trim();
@@ -2472,6 +2497,19 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                             padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "백업 폴더 지정"),
                     backupFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearBackupFolder(), style: {
+                            background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
+                            padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+                        } }, "기본 경로"))),
+            hasNativeImageFolder && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
+                React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
+                    "이미지 저장 경로: ",
+                    React.createElement("b", { style: { color: "var(--ink)" } }, imageFolder || (() => { const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth(); return `Download/운송/이미지/${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월 (자동)`; })())),
+                React.createElement("div", { style: { display: "flex", gap: 6 } },
+                    React.createElement("button", { onClick: () => window.AndroidBackup.pickImageFolder(), style: {
+                            flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
+                            padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+                        } }, "이미지 폴더 지정"),
+                    imageFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearImageFolder(), style: {
                             background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
                             padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
                         } }, "기본 경로"))),

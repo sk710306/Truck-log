@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 1001;
     private static final int TREE_CHOOSER_REQ = 1002;
     private static final int DIRECT_RESTORE_REQ = 1003;
+    private static final int IMAGE_TREE_CHOOSER_REQ = 1004;
     private static final String SUB_FOLDER = "운송/작업일지백업";
     private static final String IMAGE_SUB_FOLDER = "운송/이미지";
 
@@ -159,6 +160,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
     private static final String KEY_TREE_LABEL = "backup_tree_label";
+    private static final String KEY_IMAGE_TREE_URI = "image_tree_uri";
+    private static final String KEY_IMAGE_TREE_LABEL = "image_tree_label";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -250,6 +253,73 @@ public class MainActivity extends Activity {
         try {
             String docId = DocumentsContract.getTreeDocumentId(treeUri);
             return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Uri getSavedImageTreeUri() {
+        String s = getPrefs().getString(KEY_IMAGE_TREE_URI, null);
+        if (s == null || s.isEmpty()) return null;
+        try {
+            return Uri.parse(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Uri getSavedImageTreeDocumentUri() {
+        Uri treeUri = getSavedImageTreeUri();
+        if (treeUri == null) return null;
+        try {
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String writeImageToTreeOverwrite(Uri treeUri, String filename, String mimeType, byte[] bytes) {
+        try {
+            ContentResolver resolver = getContentResolver();
+            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+            String baseNoExt = filename.replaceAll("(?i)\\.(?:jpg|jpeg|png)$", "");
+            String dupRegex = "(?i)^" + java.util.regex.Pattern.quote(baseNoExt) + "(?:\\s*\\(\\d+\\))?\\.(?:jpg|jpeg|png)$";
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            };
+            Uri exactExisting = null;
+            List<Uri> extrasToDelete = new ArrayList<>();
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String docId = c.getString(0);
+                        String name = c.getString(1);
+                        if (name == null) continue;
+                        Uri docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        if (name.equalsIgnoreCase(filename) && exactExisting == null) {
+                            exactExisting = docUri;
+                        } else if (name.matches(dupRegex)) {
+                            extrasToDelete.add(docUri);
+                        }
+                    }
+                }
+            }
+            if (exactExisting != null && overwriteDownloadUri(exactExisting, bytes)) {
+                for (Uri u : extrasToDelete) {
+                    try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
+                }
+                return "OK:" + formatTreeLabel(treeUri) + "/" + filename;
+            }
+            if (exactExisting != null) {
+                extrasToDelete.add(exactExisting);
+            }
+            for (Uri u : extrasToDelete) {
+                try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
+            }
+            return writeBytesToTree(treeUri, filename, mimeType, bytes);
         } catch (Exception e) {
             return null;
         }
@@ -904,7 +974,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.91");
+        root.put("version", "1.0.92");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1028,6 +1098,16 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void notifyImageFolderChanged(final String label) {
+        runOnUiThread(() -> {
+            String escaped = JSONObject.quote(label != null ? label : "");
+            webView.evaluateJavascript(
+                "window.__onImageFolderPicked && window.__onImageFolderPicked(" + escaped + ");",
+                null
+            );
+        });
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
@@ -1064,6 +1144,26 @@ public class MainActivity extends Activity {
                     .putString(KEY_TREE_LABEL, label)
                     .apply();
                 notifyFolderChanged(label);
+            }
+            return;
+        }
+        if (requestCode == IMAGE_TREE_CHOOSER_REQ) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri treeUri = data.getData();
+                final int flags = data.getFlags()
+                    & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                        treeUri,
+                        flags != 0 ? flags : (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    );
+                } catch (Exception ignored) { }
+                String label = formatTreeLabel(treeUri);
+                getPrefs().edit()
+                    .putString(KEY_IMAGE_TREE_URI, treeUri.toString())
+                    .putString(KEY_IMAGE_TREE_LABEL, label)
+                    .apply();
+                notifyImageFolderChanged(label);
             }
             return;
         }
@@ -1185,6 +1285,48 @@ public class MainActivity extends Activity {
         public void clearBackupFolder() {
             getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
             notifyFolderChanged("");
+        }
+
+        @JavascriptInterface
+        public String getImageFolderLabel() {
+            String saved = getPrefs().getString(KEY_IMAGE_TREE_LABEL, "");
+            if (saved != null && !saved.isEmpty()) return saved;
+            return "Download/" + getYearMonthImageFolder(null);
+        }
+
+        @JavascriptInterface
+        public String getImageFolderLabelForMonth(String month) {
+            String saved = getPrefs().getString(KEY_IMAGE_TREE_LABEL, "");
+            if (saved != null && !saved.isEmpty()) return saved;
+            return "Download/" + getYearMonthImageFolder(month);
+        }
+
+        @JavascriptInterface
+        public void pickImageFolder() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    );
+                    Uri initialUri = getSavedImageTreeDocumentUri();
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+                    }
+                    startActivityForResult(intent, IMAGE_TREE_CHOOSER_REQ);
+                } catch (Exception e) {
+                    notifyImageFolderChanged("");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearImageFolder() {
+            getPrefs().edit().remove(KEY_IMAGE_TREE_URI).remove(KEY_IMAGE_TREE_LABEL).apply();
+            notifyImageFolderChanged("");
         }
 
         @JavascriptInterface
@@ -1503,6 +1645,11 @@ public class MainActivity extends Activity {
                     b64 = b64.substring(comma + 1);
                 }
                 byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                Uri imgTreeUri = getSavedImageTreeUri();
+                if (imgTreeUri != null) {
+                    String treeRes = writeImageToTreeOverwrite(imgTreeUri, filename, "image/jpeg", bytes);
+                    if (treeRes != null) return treeRes;
+                }
                 String imgFolder = getYearMonthImageFolder(filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     Uri existing = findExistingDownloadUri(imgFolder, filename);
