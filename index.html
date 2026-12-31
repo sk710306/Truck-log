@@ -2205,7 +2205,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.93";
+    const APP_VERSION = "v1.0.94";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
@@ -2497,11 +2497,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
                             padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                        } }, "백업 폴더 지정"),
-                    backupFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearBackupFolder(), style: {
-                            background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
-                            padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                        } }, "기본 경로"))),
+                        } }, "백업 폴더 지정"))),
             hasNativeImageFolder && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "이미지 저장 경로: ",
@@ -2510,11 +2506,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickImageFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
                             padding: "8px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                        } }, "이미지 폴더 지정"),
-                    imageFolder && React.createElement("button", { onClick: () => window.AndroidBackup.clearImageFolder(), style: {
-                            background: "#fff", color: "var(--sub)", border: "1px solid var(--line)", borderRadius: 8,
-                            padding: "8px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                        } }, "기본 경로"))),
+                        } }, "이미지 폴더 지정"))),
             React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "백업 · 복원"),
             React.createElement("button", { onClick: () => {
                     if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
