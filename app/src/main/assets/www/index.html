@@ -2200,7 +2200,8 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.114";
+    const APP_VERSION = "v1.0.115";
+    const [zipFolderModalOpen, setZipFolderModalOpen] = useState(false);
     const [zipFolder, setZipFolder] = useState(() => {
         try {
             if (typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.getZipFolderLabel === "function") {
@@ -2600,25 +2601,14 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: -2 } }, `최근 저장·백업: ${t}`) : null; })(),
             React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 10px", display: "flex", flexDirection: "column", gap: 6, marginTop: 2 } },
                 React.createElement("div", { style: { fontSize: 11.5, fontWeight: 700, color: "var(--sub)" } }, `이메일 백업 발송 (ZIP 압축 · ${backupEmails.length}명)`),
-                hasNativeBackup && React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, background: "#fff", border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px" } },
-                    React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", minWidth: 0, flex: 1, wordBreak: "break-all" } },
-                        zipFolder ? `압축 폴더: ${zipFolder}` : "압축 폴더: 미지정 (첫 발송 시 1회 지정)"),
-                    React.createElement("button", {
-                        onClick: () => {
-                            try {
-                                if (typeof window.AndroidBackup.pickZipFolder === "function") {
-                                    window.AndroidBackup.pickZipFolder();
-                                }
-                            } catch (e) {
-                                setIoMsg("압축 폴더 지정 실패: " + (e && e.message ? e.message : e));
-                            }
-                        },
-                        style: {
-                            background: "#fff", color: "#2E6DA4", border: "1px solid #2E6DA4",
-                            borderRadius: 7, padding: "4px 8px", fontSize: 11.5, fontWeight: 700,
-                            cursor: "pointer", flexShrink: 0
-                        }
-                    }, "압축 폴더 지정")),
+                hasNativeBackup && React.createElement("button", {
+                    onClick: () => setZipFolderModalOpen(true),
+                    style: {
+                        background: "#fff", color: "#2E6DA4", border: "1px solid #2E6DA4",
+                        borderRadius: 8, padding: "7px 10px", fontSize: 12, fontWeight: 700,
+                        cursor: "pointer"
+                    }
+                }, "압축 폴더 지정"),
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("input", {
                         type: "email",
@@ -2701,6 +2691,53 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         cursor: zippingEmail ? "default" : "pointer"
                     }
                 }, zippingEmail ? "압축 중…" : `Gmail로 작업일지백업 ZIP 보내기 (${selectedEmails.length}명)`)),
+            zipFolderModalOpen && React.createElement("div", {
+                onClick: () => setZipFolderModalOpen(false),
+                style: {
+                    position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    zIndex: 9999, padding: 16
+                }
+            },
+                React.createElement("div", {
+                    onClick: (e) => e.stopPropagation(),
+                    style: {
+                        width: "100%", maxWidth: 360, background: "#fff",
+                        borderRadius: 14, padding: 16, boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
+                        display: "flex", flexDirection: "column", gap: 12
+                    }
+                },
+                    React.createElement("div", { style: { fontSize: 15, fontWeight: 800, color: "var(--ink)" } }, "압축 폴더 경로"),
+                    React.createElement("div", {
+                        style: {
+                            background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10,
+                            padding: "10px 12px", fontSize: 12.5, color: "var(--ink)",
+                            wordBreak: "break-all", lineHeight: 1.45
+                        }
+                    }, zipFolder || "미지정 (폴더를 지정하면 전체 연도를 한 번에 압축합니다)"),
+                    React.createElement("div", { style: { display: "flex", gap: 8 } },
+                        React.createElement("button", {
+                            onClick: () => setZipFolderModalOpen(false),
+                            style: {
+                                flex: 1, background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)",
+                                borderRadius: 9, padding: "10px 0", fontSize: 13, fontWeight: 700, cursor: "pointer"
+                            }
+                        }, "닫기"),
+                        React.createElement("button", {
+                            onClick: () => {
+                                try {
+                                    if (typeof window.AndroidBackup.pickZipFolder === "function") {
+                                        window.AndroidBackup.pickZipFolder();
+                                    }
+                                } catch (e) {
+                                    setIoMsg("압축 폴더 지정 실패: " + (e && e.message ? e.message : e));
+                                }
+                            },
+                            style: {
+                                flex: 1, background: "#2E6DA4", color: "#fff", border: "none",
+                                borderRadius: 9, padding: "10px 0", fontSize: 13, fontWeight: 800, cursor: "pointer"
+                            }
+                        }, "폴더 변경")))),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,
