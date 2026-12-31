@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.96");
+        root.put("version", "1.0.97");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1395,6 +1395,42 @@ public class MainActivity extends Activity {
             notifyImageFolderChanged("");
         }
 
+        private void collectBackupDocs(ContentResolver resolver, Uri treeUri, String parentDocId, String relFolder, int depth, List<JSONObject> out) {
+            if (depth > 2) return;
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c == null) return;
+                while (c.moveToNext()) {
+                    String docId = c.getString(0);
+                    String name = c.getString(1);
+                    long mod = c.getLong(2);
+                    String mime = c.getString(3);
+                    if (name == null) continue;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                        String nextFolder = relFolder.isEmpty() ? name : (relFolder + "/" + name);
+                        collectBackupDocs(resolver, treeUri, docId, nextFolder, depth + 1, out);
+                    } else {
+                        String lower = name.toLowerCase();
+                        if (lower.endsWith(".xlsx") || lower.endsWith(".json")) {
+                            Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                            JSONObject obj = new JSONObject();
+                            obj.put("name", name);
+                            obj.put("uri", fileUri.toString());
+                            obj.put("modified", mod);
+                            obj.put("folder", relFolder);
+                            out.add(obj);
+                        }
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+
         @JavascriptInterface
         public String listBackupFiles() {
             JSONArray arr = new JSONArray();
@@ -1403,32 +1439,10 @@ public class MainActivity extends Activity {
                 try {
                     ContentResolver resolver = getContentResolver();
                     String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
-                    Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
-                    String[] projection = new String[]{
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_LAST_MODIFIED
-                    };
-                    try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
-                        if (c != null) {
-                            while (c.moveToNext()) {
-                                String docId = c.getString(0);
-                                String name = c.getString(1);
-                                long mod = c.getLong(2);
-                                if (name != null) {
-                                    String lower = name.toLowerCase();
-                                    if (lower.endsWith(".xlsx") || lower.endsWith(".json")) {
-                                        Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
-                                        JSONObject obj = new JSONObject();
-                                        obj.put("name", name);
-                                        obj.put("uri", fileUri.toString());
-                                        obj.put("modified", mod);
-                                        arr.put(obj);
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    List<JSONObject> items = new ArrayList<>();
+                    collectBackupDocs(resolver, treeUri, treeDocId, "", 0, items);
+                    items.sort((a, b) -> Long.compare(b.optLong("modified", 0L), a.optLong("modified", 0L)));
+                    for (JSONObject o : items) arr.put(o);
                     return arr.toString();
                 } catch (Exception ignored) { }
             }
@@ -1455,11 +1469,13 @@ public class MainActivity extends Activity {
                                 long id = c.getLong(0);
                                 String name = c.getString(1);
                                 long mod = c.getLong(2) * 1000L;
+                                String relPath = c.getString(3);
                                 Uri fileUri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
                                 JSONObject obj = new JSONObject();
                                 obj.put("name", name);
                                 obj.put("uri", fileUri.toString());
                                 obj.put("modified", mod);
+                                obj.put("folder", relPath != null ? relPath : "");
                                 arr.put(obj);
                             }
                         }

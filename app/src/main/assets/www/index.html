@@ -2200,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.96";
+    const APP_VERSION = "v1.0.97";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
@@ -2238,6 +2238,80 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         }
     }, [month, hasNativeBackup, hasNativeImageFolder]);
     const [backupList, setBackupList] = useState(null);
+    const [selectedBackupUris, setSelectedBackupUris] = useState({});
+    useEffect(() => {
+        if (!backupList) return;
+        const prevBack = window.__truckLogHandleBack;
+        window.__truckLogHandleBack = () => {
+            setBackupList(null);
+            setSelectedBackupUris({});
+            return true;
+        };
+        return () => {
+            window.__truckLogHandleBack = prevBack;
+        };
+    }, [backupList]);
+    function openInAppBackupPicker() {
+        try {
+            const raw = window.AndroidBackup.listBackupFiles();
+            const parsed = JSON.parse(raw || "[]");
+            setSelectedBackupUris({});
+            setBackupList(Array.isArray(parsed) ? parsed : []);
+        } catch (e) {
+            setIoMsg("백업 목록 불러오기 실패: " + (e && e.message ? e.message : e));
+        }
+    }
+    function toggleBackupUri(uri) {
+        setSelectedBackupUris((prev) => {
+            const next = { ...prev };
+            if (next[uri]) delete next[uri];
+            else next[uri] = true;
+            return next;
+        });
+    }
+    function restoreSelectedBackups() {
+        if (!Array.isArray(backupList)) return;
+        const chosen = backupList.filter((f) => selectedBackupUris[f.uri]);
+        if (chosen.length === 0) return;
+        setBackupList(null);
+        setSelectedBackupUris({});
+        if (chosen.length === 1) {
+            const f = chosen[0];
+            try {
+                const res = window.AndroidBackup.readBackupFile(f.uri);
+                if (typeof res === "string" && res.startsWith("OK:")) restoreJsonText(res.slice(3), f.name);
+                else setIoMsg(`파일 읽기 실패(${f.name || "파일"}): ${res || "오류"}`);
+            } catch (e) {
+                setIoMsg(`파일 읽기 실패(${f.name || "파일"}): ${e && e.message ? e.message : e}`);
+            }
+            return;
+        }
+        let okCnt = 0;
+        let errNames = [];
+        let latestM = null;
+        for (const f of chosen) {
+            try {
+                const res = window.AndroidBackup.readBackupFile(f.uri);
+                if (typeof res === "string" && res.startsWith("OK:")) {
+                    const r = restoreJsonText(res.slice(3), f.name, true);
+                    if (r && r.ok) {
+                        okCnt++;
+                        if (r.latestMonth && (!latestM || r.latestMonth > latestM)) latestM = r.latestMonth;
+                    } else {
+                        errNames.push(f.name || "파일");
+                    }
+                } else {
+                    errNames.push(f.name || "파일");
+                }
+            } catch (e) {
+                errNames.push(f.name || "파일");
+            }
+        }
+        if (okCnt > 0 && onDataChange) onDataChange(latestM);
+        setIoMsg(errNames.length === 0
+            ? `${okCnt}개 백업 파일을 복원했어요!`
+            : `${okCnt}개 복원 완료, 실패 ${errNames.length}개(${errNames.slice(0, 2).join(", ")})`);
+    }
     useEffect(() => {
         if (!hasNativeBackup && !hasNativeImageFolder) return;
         window.__onBackupFolderPicked = (label) => {
@@ -2504,7 +2578,9 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         } }, "이미지 폴더 지정"))),
             React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: "var(--sub)", marginTop: 2 } }, "백업 · 복원"),
             React.createElement("button", { onClick: () => {
-                    if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
+                    if (hasNativeBackup && typeof window.AndroidBackup.listBackupFiles === "function" && typeof window.AndroidBackup.readBackupFile === "function") {
+                        openInAppBackupPicker();
+                    } else if (hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function") {
                         window.AndroidBackup.openBackupFilePicker();
                     } else if (fileInputRef.current) {
                         fileInputRef.current.click();
@@ -2523,6 +2599,127 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                 React.createElement("span", { style: { fontFamily: "'Roboto Mono',monospace", fontSize: 12, color: "var(--sub)" } }, APP_VERSION)),
             React.createElement("input", { ref: fileInputRef, type: "file", accept: ".xlsx,.json", multiple: true, onChange: handleImportFile, style: { position: "fixed", left: "-9999px", top: 0, width: 1, height: 1, opacity: 0 } }),
             ioMsg && React.createElement("div", { style: { fontSize: 11.5, color: "#3E5C76", textAlign: "center", fontWeight: 600, wordBreak: "break-all", marginTop: 2 } }, ioMsg)),
+        backupList && React.createElement("div", {
+            onClick: () => { setBackupList(null); setSelectedBackupUris({}); },
+            style: {
+                position: "fixed", inset: 0, zIndex: 9999,
+                background: "rgba(24,27,31,0.55)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                padding: 16
+            }
+        },
+            React.createElement("div", {
+                onClick: (e) => e.stopPropagation(),
+                style: {
+                    width: "100%", maxWidth: 460, maxHeight: "82vh",
+                    background: "#FCFBF8", borderRadius: 16, border: "1px solid var(--line)",
+                    display: "flex", flexDirection: "column", overflow: "hidden",
+                    boxShadow: "0 12px 32px rgba(0,0,0,0.22)"
+                }
+            },
+                React.createElement("div", {
+                    style: {
+                        padding: "14px 16px", background: "var(--ink)", color: "#fff",
+                        display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8
+                    }
+                },
+                    React.createElement("div", { style: { minWidth: 0 } },
+                        React.createElement("div", { style: { fontSize: 15, fontWeight: 800 } }, "백업 파일 선택"),
+                        React.createElement("div", { style: { fontSize: 11, color: "rgba(255,255,255,0.75)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, backupFolder || "Download")),
+                    React.createElement("button", {
+                        onClick: () => { setBackupList(null); setSelectedBackupUris({}); },
+                        style: {
+                            background: "#E85D4A", color: "#fff", border: "none", borderRadius: 8,
+                            padding: "7px 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", flexShrink: 0
+                        }
+                    }, "폴더 종료")),
+                React.createElement("div", {
+                    style: {
+                        padding: "8px 14px", borderBottom: "1px solid var(--line)",
+                        display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, color: "var(--sub)"
+                    }
+                },
+                    React.createElement("span", null, `${backupList.length}개 파일`),
+                    backupList.length > 0 && React.createElement("button", {
+                        onClick: () => {
+                            const allSelected = backupList.every((f) => selectedBackupUris[f.uri]);
+                            if (allSelected) setSelectedBackupUris({});
+                            else {
+                                const m = {};
+                                for (const f of backupList) m[f.uri] = true;
+                                setSelectedBackupUris(m);
+                            }
+                        },
+                        style: {
+                            background: "#fff", color: "var(--ink)", border: "1px solid var(--line)",
+                            borderRadius: 6, padding: "4px 8px", fontSize: 11.5, fontWeight: 700, cursor: "pointer"
+                        }
+                    }, backupList.every((f) => selectedBackupUris[f.uri]) ? "전체 해제" : "전체 선택")),
+                React.createElement("div", { style: { flex: 1, overflowY: "auto", padding: "8px 12px", display: "flex", flexDirection: "column", gap: 6 } },
+                    backupList.length === 0
+                        ? React.createElement("div", { style: { padding: "28px 12px", textAlign: "center", color: "var(--sub)", fontSize: 13 } }, "이 폴더에 .xlsx / .json 파일이 없어요.")
+                        : backupList.map((f) => {
+                            const checked = !!selectedBackupUris[f.uri];
+                            const d = f.modified ? new Date(f.modified) : null;
+                            const dt = d && !isNaN(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : "";
+                            return React.createElement("button", {
+                                key: f.uri,
+                                onClick: () => toggleBackupUri(f.uri),
+                                style: {
+                                    display: "flex", alignItems: "center", gap: 10, textAlign: "left",
+                                    background: checked ? "#EEF4FA" : "#fff",
+                                    border: checked ? "1.5px solid #2E6DA4" : "1px solid var(--line)",
+                                    borderRadius: 10, padding: "10px 11px", cursor: "pointer", width: "100%"
+                                }
+                            },
+                                React.createElement("span", {
+                                    style: {
+                                        width: 20, height: 20, borderRadius: 5, flexShrink: 0,
+                                        display: "flex", alignItems: "center", justifyContent: "center",
+                                        background: checked ? "#2E6DA4" : "#fff",
+                                        border: checked ? "none" : "1.5px solid #B8B2A6",
+                                        color: "#fff", fontSize: 12, fontWeight: 800
+                                    }
+                                }, checked ? "✓" : ""),
+                                React.createElement("div", { style: { minWidth: 0, flex: 1 } },
+                                    React.createElement("div", { style: { fontSize: 12.5, fontWeight: 700, color: "var(--ink)", wordBreak: "break-all" } }, f.name),
+                                    React.createElement("div", { style: { fontSize: 11, color: "var(--sub)", marginTop: 2 } }, [f.folder, dt].filter(Boolean).join(" · "))));
+                        })),
+                React.createElement("div", {
+                    style: {
+                        padding: "10px 12px 14px", borderTop: "1px solid var(--line)", background: "#F4F1EA",
+                        display: "flex", flexDirection: "column", gap: 8
+                    }
+                },
+                    React.createElement("button", {
+                        disabled: Object.keys(selectedBackupUris).length === 0,
+                        onClick: restoreSelectedBackups,
+                        style: {
+                            width: "100%", border: "none", borderRadius: 10, padding: "11px",
+                            fontSize: 13.5, fontWeight: 800,
+                            background: Object.keys(selectedBackupUris).length === 0 ? "#C9C3B8" : "#2E6DA4",
+                            color: "#fff", cursor: Object.keys(selectedBackupUris).length === 0 ? "default" : "pointer"
+                        }
+                    }, `선택 복원 (${Object.keys(selectedBackupUris).length}개)`),
+                    React.createElement("div", { style: { display: "flex", gap: 8 } },
+                        hasNativeBackup && typeof window.AndroidBackup.openBackupFilePicker === "function" && React.createElement("button", {
+                            onClick: () => {
+                                setBackupList(null);
+                                setSelectedBackupUris({});
+                                window.AndroidBackup.openBackupFilePicker();
+                            },
+                            style: {
+                                flex: 1, background: "#fff", color: "var(--ink)", border: "1px solid var(--line)",
+                                borderRadius: 10, padding: "9px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+                            }
+                        }, "다른 폴더에서 찾기"),
+                        React.createElement("button", {
+                            onClick: () => { setBackupList(null); setSelectedBackupUris({}); },
+                            style: {
+                                flex: 1, background: "#E85D4A", color: "#fff", border: "none",
+                                borderRadius: 10, padding: "9px", fontSize: 12.5, fontWeight: 800, cursor: "pointer"
+                            }
+                        }, "폴더 종료"))))),
         React.createElement("div", { style: { marginTop: "auto", display: "flex", justifyContent: "center", padding: "12px 0 6px" } },
             React.createElement("span", { style: { background: "#FFE066", color: "#6A1B9A", fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 10, letterSpacing: "0.02em" } }, "제작자: 김민우"))));
 }
