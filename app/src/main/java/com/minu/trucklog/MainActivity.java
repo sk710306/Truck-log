@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.94");
+        root.put("version", "1.0.95");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1524,7 +1524,7 @@ public class MainActivity extends Activity {
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
                     String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mime, bytes, keepMonth);
-                    if (treeRes != null) return treeRes;
+                    return (treeRes != null) ? treeRes : "ERR:custom_folder_write_failed";
                 }
                 String __yrFolder1 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1568,7 +1568,7 @@ public class MainActivity extends Activity {
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
                     String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mimeType, bytes, null);
-                    if (treeRes != null) return treeRes;
+                    return (treeRes != null) ? treeRes : "ERR:custom_folder_write_failed";
                 }
                 cleanupDownloadsByName(SUB_FOLDER, filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1614,7 +1614,7 @@ public class MainActivity extends Activity {
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
                     String saved = writeBytesToTreeOverwrite(treeUri, safeName, mime, bytes, keepMonth);
-                    if (saved != null) return saved;
+                    return (saved != null) ? saved : "ERR:custom_folder_write_failed";
                 }
                 String __yrFolder3 = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : safeName);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1669,7 +1669,7 @@ public class MainActivity extends Activity {
                 Uri treeUri = getSavedTreeUri();
                 if (treeUri != null) {
                     String treeRes = writeBytesToTreeOverwrite(treeUri, filename, mime, bytes, null);
-                    if (treeRes != null) return treeRes;
+                    return (treeRes != null) ? treeRes : "ERR:custom_folder_write_failed";
                 }
                 cleanupDownloadsByName(SUB_FOLDER, filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1714,7 +1714,7 @@ public class MainActivity extends Activity {
                 Uri imgTreeUri = getSavedImageTreeUri();
                 if (imgTreeUri != null) {
                     String treeRes = writeImageToTreeOverwrite(imgTreeUri, filename, "image/jpeg", bytes);
-                    if (treeRes != null) return treeRes;
+                    return (treeRes != null) ? treeRes : "ERR:custom_image_folder_write_failed";
                 }
                 String imgFolder = getYearMonthImageFolder(filename);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

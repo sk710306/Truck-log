@@ -2205,7 +2205,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.94";
+    const APP_VERSION = "v1.0.95";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
