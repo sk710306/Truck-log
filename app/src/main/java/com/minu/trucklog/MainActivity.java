@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.110");
+        root.put("version", "1.0.111");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1373,6 +1373,7 @@ public class MainActivity extends Activity {
                     int failedOpen = 0;
                     String lastErr = "";
                     String savedLabel = getPrefs().getString(KEY_TREE_LABEL, "");
+                    java.util.Set<String> includedFolders = new java.util.TreeSet<>();
                     java.util.Set<String> usedEntries = new java.util.HashSet<>();
                     try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(zipFile))) {
                         Uri treeUri = getSavedTreeUri();
@@ -1398,6 +1399,7 @@ public class MainActivity extends Activity {
                                     String uriStr = d.optString("uri", "");
                                     if (isDir) {
                                         if (folder.isEmpty()) continue;
+                                        includedFolders.add(folder);
                                         String dirEntry = folder.startsWith("작업일지백업/") ? folder : ("작업일지백업/" + folder);
                                         if (!dirEntry.endsWith("/")) dirEntry += "/";
                                         if (!usedEntries.contains(dirEntry)) {
@@ -1410,6 +1412,7 @@ public class MainActivity extends Activity {
                                         continue;
                                     }
                                     if (name.isEmpty() || uriStr.isEmpty()) continue;
+                                    if (!folder.isEmpty()) includedFolders.add(folder);
                                     String innerPath = folder.isEmpty() ? name : (folder + "/" + name);
                                     String entryName = innerPath.startsWith("작업일지백업/") ? innerPath : ("작업일지백업/" + innerPath);
                                     while (usedEntries.contains(entryName)) {
@@ -1453,6 +1456,9 @@ public class MainActivity extends Activity {
                                             if (cleanRel.endsWith("/")) cleanRel = cleanRel.substring(0, cleanRel.length() - 1);
                                             int idx = cleanRel.indexOf("작업일지백업");
                                             String zipRel = idx >= 0 ? cleanRel.substring(idx) : ("작업일지백업/" + cleanRel);
+                                            if (zipRel.length() > "작업일지백업/".length()) {
+                                                includedFolders.add(zipRel.substring("작업일지백업/".length()));
+                                            }
                                             String entryName = zipRel + "/" + name;
                                             while (usedEntries.contains(entryName)) {
                                                 entryName = "dup_" + count + "_" + entryName;
@@ -1492,6 +1498,8 @@ public class MainActivity extends Activity {
                     }
 
                     final int fileCount = count;
+                    final String folderSummary = includedFolders.isEmpty() ? "" : android.text.TextUtils.join(", ", includedFolders);
+                    final String okStatus = folderSummary.isEmpty() ? "OK" : ("OK|" + folderSummary);
                     final Uri contentUri = Uri.parse("content://" + ZipShareProvider.AUTHORITY + "/" + Uri.encode(zipName));
                     runOnUiThread(() -> {
                         try {
@@ -1528,7 +1536,7 @@ public class MainActivity extends Activity {
                                     grantUriPermission("com.google.android.gm", contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
                                 } catch (Exception ignored) { }
                                 startActivity(gmailIntent);
-                                notifyZipEmailResult("OK", fileCount, zipName);
+                                notifyZipEmailResult(okStatus, fileCount, zipName);
                                 return;
                             }
 
@@ -1599,7 +1607,7 @@ public class MainActivity extends Activity {
                                 fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                                 startActivity(Intent.createChooser(fallback, "등록된 이메일로 백업 ZIP 보내기"));
                             }
-                            notifyZipEmailResult("OK", fileCount, zipName);
+                            notifyZipEmailResult(okStatus, fileCount, zipName);
                         } catch (Exception e) {
                             notifyZipEmailResult("ERR:" + e.getMessage(), fileCount, zipName);
                         }
