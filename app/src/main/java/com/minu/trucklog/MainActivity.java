@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private static final int DIRECT_RESTORE_REQ = 1003;
     private static final int IMAGE_TREE_CHOOSER_REQ = 1004;
     private static final int ZIP_TREE_CHOOSER_REQ = 1005;
+    private static final int ZIP_FOLDER_SAVE_REQ = 1006;
     private String pendingZipEmail = "";
     private static final String SUB_FOLDER = "차량운행일보/작업일지백업";
     private static final String IMAGE_SUB_FOLDER = "차량운행일보/이미지";
@@ -167,6 +168,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "trucklog_prefs";
     private static final String KEY_TREE_URI = "backup_tree_uri";
     private static final String KEY_TREE_LABEL = "backup_tree_label";
+    private static final String KEY_ZIP_TREE_URI = "zip_tree_uri";
+    private static final String KEY_ZIP_TREE_LABEL = "zip_tree_label";
     private static final String KEY_IMAGE_TREE_URI = "image_tree_uri";
     private static final String KEY_IMAGE_TREE_LABEL = "image_tree_label";
     private static final String KEY_BACKUP_EMAIL = "backup_target_email";
@@ -1031,7 +1034,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.112");
+        root.put("version", "1.0.114");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1234,9 +1237,32 @@ public class MainActivity extends Activity {
                     );
                 } catch (Exception ignored) { }
                 String label = formatTreeLabel(pickedTree);
+                getPrefs().edit()
+                    .putString(KEY_ZIP_TREE_URI, pickedTree.toString())
+                    .putString(KEY_ZIP_TREE_LABEL, label)
+                    .apply();
+                new BackupBridge().notifyZipFolderChanged(label);
                 new BackupBridge().runZipAndEmail(pendingZipEmail, pickedTree, label);
             } else {
                 new BackupBridge().notifyZipEmailResult("CANCEL", 0, "");
+            }
+            return;
+        }
+        if (requestCode == ZIP_FOLDER_SAVE_REQ) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri pickedTree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                        pickedTree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
+                } catch (Exception ignored) { }
+                String label = formatTreeLabel(pickedTree);
+                getPrefs().edit()
+                    .putString(KEY_ZIP_TREE_URI, pickedTree.toString())
+                    .putString(KEY_ZIP_TREE_LABEL, label)
+                    .apply();
+                new BackupBridge().notifyZipFolderChanged(label);
             }
             return;
         }
@@ -1365,13 +1391,58 @@ public class MainActivity extends Activity {
             getPrefs().edit().putString(KEY_BACKUP_EMAIL, clean).apply();
         }
 
+        private Uri getSavedZipTreeUri() {
+            String s = getPrefs().getString(KEY_ZIP_TREE_URI, null);
+            if (s == null || s.isEmpty()) return null;
+            try { return Uri.parse(s); } catch (Exception e) { return null; }
+        }
+
+        private void notifyZipFolderChanged(String label) {
+            runOnUiThread(() -> {
+                String safe = JSONObject.quote(label == null ? "" : label);
+                webView.evaluateJavascript("if(window.__onZipFolderPicked)window.__onZipFolderPicked(" + safe + ");", null);
+            });
+        }
+
+        @JavascriptInterface
+        public String getZipFolderLabel() {
+            return getPrefs().getString(KEY_ZIP_TREE_LABEL, "");
+        }
+
+        @JavascriptInterface
+        public void pickZipFolder() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    );
+                    Uri initialUri = getSavedZipTreeUri();
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUriUsingTree(initialUri, DocumentsContract.getTreeDocumentId(initialUri)));
+                    }
+                    startActivityForResult(intent, ZIP_FOLDER_SAVE_REQ);
+                } catch (Exception e) {
+                    notifyZipFolderChanged("");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void zipAndEmailBackups(String toEmail) {
             final String targetEmail = (toEmail == null ? "" : toEmail.trim());
+            // 1. Prefer explicitly saved ZIP folder (independent of save/backup path)
+            Uri zipTree = getSavedZipTreeUri();
+            String zipLabel = getPrefs().getString(KEY_ZIP_TREE_LABEL, "");
+            if (zipTree != null) {
+                runZipAndEmail(targetEmail, zipTree, zipLabel);
+                return;
+            }
+            // 2. Otherwise use saved backup folder if it is not a single-year folder
             String savedLabel = getPrefs().getString(KEY_TREE_LABEL, "");
             Uri savedTree = getSavedTreeUri();
-            // If no folder is set or the configured folder points to a single year folder (e.g. .../2026년도),
-            // prompt user to pick the parent 작업일지백업 folder once so ALL years are zipped without touching save path.
             boolean isSingleYear = savedLabel != null && savedLabel.matches(".*[/\\\\](19|20)\\d{2}(년도)?[/\\\\]?$");
             if (savedTree == null || isSingleYear) {
                 pickFolderAndZipEmail(targetEmail);
