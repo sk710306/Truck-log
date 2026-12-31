@@ -1943,6 +1943,7 @@ function exportBytesOverwriteHelper(bytes, filename, mimeType, keepMonth) {
             const b64 = __bytesToBase64(bytes);
             const res = window.AndroidBackup.saveBytesOverwrite(filename, b64, mimeType || "application/octet-stream", keepMonth || "");
             if (typeof res === "string" && res.startsWith("OK:")) return { ok: true, path: res.slice(3) };
+            if (typeof res === "string" && res.startsWith("ERR:wrong_year_folder|")) return { ok: false, error: res.slice("ERR:wrong_year_folder|".length) };
         }
     } catch (e) { /* fallback */ }
     return exportBytesHelper(bytes, filename, mimeType);
@@ -2200,7 +2201,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.115";
+    const APP_VERSION = "v1.0.116";
     const [zipFolderModalOpen, setZipFolderModalOpen] = useState(false);
     const [zipFolder, setZipFolder] = useState(() => {
         try {
@@ -2509,7 +2510,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             const res = exportBytesOverwriteHelper(bytes, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", month);
             try { localStorage.setItem("settings:lastSavedAt", pretty); } catch (e) { /* noop */ }
             if (onDataChange) onDataChange();
-            setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : "이 환경에서는 파일 저장이 제한돼요.");
+            setIoMsg(res.ok ? (res.path ? `저장 완료: ${res.path}` : `${monthLabel(month)} 엑셀(.xlsx) 파일 저장을 요청했어요.`) : (res.error || "이 환경에서는 파일 저장이 제한돼요."));
         } catch (e) {
             setIoMsg("엑셀(.xlsx) 저장 오류: " + (e && e.message ? e.message : String(e)));
         }

@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         } else if (monthOrHint != null && monthOrHint.matches("^\\d{4}$")) {
             yr = monthOrHint;
         } else if (monthOrHint != null) {
-            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})-(\\d{2})").matcher(monthOrHint);
+            java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("(\\d{4})[-_/년\\s]*(0[1-9]|1[0-2])(?:월)?").matcher(monthOrHint);
             if (m1.find()) {
                 yr = m1.group(1);
                 mm = m1.group(2);
@@ -488,7 +488,32 @@ public class MainActivity extends Activity {
         try {
             ContentResolver resolver = getContentResolver();
             String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
-            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+            String treeLabel = formatTreeLabel(treeUri);
+            String yrFolderFull = getYearBackupFolder((keepMonth != null && !keepMonth.isEmpty()) ? keepMonth : filename);
+            String yearDirName = yrFolderFull.substring(yrFolderFull.lastIndexOf('/') + 1); // e.g. "2026년도"
+
+            String targetDocId = treeDocId;
+            String subPathLabel = "";
+            java.util.regex.Matcher treeYrMatcher = java.util.regex.Pattern.compile(".*[/\\\\]((19|20)\\d{2})(?:년도)?[/\\\\]?$").matcher(treeLabel == null ? "" : treeLabel);
+            if (treeYrMatcher.matches()) {
+                String folderYr = treeYrMatcher.group(1) + "년도";
+                if (!folderYr.equals(yearDirName)) {
+                    return "ERR:wrong_year_folder|" + yearDirName + " 자료가 " + folderYr + " 폴더에 저장되지 않도록 막았어요. 설정의 백업 폴더를 '작업일지백업'으로 지정해 주세요.";
+                }
+            } else {
+                String parentForYear = treeDocId;
+                String subBackup = new BackupBridge().findChildDirRecursive(resolver, treeUri, treeDocId, "작업일지백업", 0);
+                if (subBackup != null && !subBackup.isEmpty()) {
+                    parentForYear = subBackup;
+                }
+                String yearDocId = getOrCreateChildDirectory(resolver, treeUri, parentForYear, yearDirName);
+                if (yearDocId != null) {
+                    targetDocId = yearDocId;
+                    subPathLabel = (parentForYear.equals(treeDocId) ? "" : "/작업일지백업") + "/" + yearDirName;
+                }
+            }
+
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId);
             String[] projection = new String[]{
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME
@@ -537,12 +562,20 @@ public class MainActivity extends Activity {
                 for (Uri u : extrasToDelete) {
                     try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
                 }
-                return "OK:" + formatTreeLabel(treeUri) + "/" + filename;
+                return "OK:" + treeLabel + subPathLabel + "/" + filename;
             }
             for (Uri u : toDelete) {
                 try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
             }
-            return writeBytesToTree(treeUri, filename, mimeType, bytes);
+            Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, targetDocId);
+            Uri created = DocumentsContract.createDocument(resolver, parentUri, mimeType != null ? mimeType : "application/octet-stream", filename);
+            if (created == null) return null;
+            try (OutputStream out = resolver.openOutputStream(created, "w")) {
+                if (out == null) return null;
+                out.write(bytes);
+                out.flush();
+            }
+            return "OK:" + treeLabel + subPathLabel + "/" + filename;
         } catch (Exception e) {
             return null;
         }
@@ -1034,7 +1067,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.115");
+        root.put("version", "1.0.116");
         root.put("data", dataObj);
         return root.toString();
     }
