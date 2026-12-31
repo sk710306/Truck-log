@@ -174,12 +174,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Auto-migrate legacy manual folder pointing to base "운송/작업일지백업" (no year subfolder)
-        // so yearly auto-created folder Download/운송/작업일지백업/{YYYY} takes effect immediately.
-        String legacyLabel = getPrefs().getString(KEY_TREE_LABEL, "");
-        if (legacyLabel != null && legacyLabel.matches(".*작업일지백업(?:/(?:\\d{4}(?:년도)?)(?:/\\d{2}월)?)?/?$")) {
-            getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
-        }
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -1034,7 +1028,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.101");
+        root.put("version", "1.0.102");
         root.put("data", dataObj);
         return root.toString();
     }
