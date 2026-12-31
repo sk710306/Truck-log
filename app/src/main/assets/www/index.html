@@ -2200,8 +2200,18 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.104";
+    const APP_VERSION = "v1.0.105";
     const [backupEmails, setBackupEmails] = useState(() => {
+        try {
+            let raw = "";
+            if (typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.getBackupEmail === "function") {
+                raw = window.AndroidBackup.getBackupEmail() || "";
+            }
+            if (!raw) raw = localStorage.getItem("settings:backupEmail") || "";
+            return String(raw).split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+        } catch (e) { return []; }
+    });
+    const [selectedEmails, setSelectedEmails] = useState(() => {
         try {
             let raw = "";
             if (typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.getBackupEmail === "function") {
@@ -2213,9 +2223,14 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     });
     const [emailDraft, setEmailDraft] = useState("");
     const [zippingEmail, setZippingEmail] = useState(false);
-    function persistBackupEmails(nextList) {
+    function persistBackupEmails(nextList, nextSelected) {
         const clean = Array.from(new Set((nextList || []).map((s) => String(s || "").trim()).filter(Boolean)));
         setBackupEmails(clean);
+        if (Array.isArray(nextSelected)) {
+            setSelectedEmails(nextSelected.filter((e) => clean.includes(e)));
+        } else {
+            setSelectedEmails((prev) => prev.filter((e) => clean.includes(e)));
+        }
         const joined = clean.join(",");
         try { localStorage.setItem("settings:backupEmail", joined); } catch (err) {}
         try {
@@ -2230,11 +2245,19 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         if (!raw) return;
         const added = raw.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
         if (added.length === 0) return;
-        persistBackupEmails([...backupEmails, ...added]);
+        const nextAll = Array.from(new Set([...backupEmails, ...added]));
+        const nextSel = Array.from(new Set([...selectedEmails, ...added]));
+        persistBackupEmails(nextAll, nextSel);
         setEmailDraft("");
     }
     function removeBackupEmail(target) {
-        persistBackupEmails(backupEmails.filter((e) => e !== target));
+        persistBackupEmails(
+            backupEmails.filter((e) => e !== target),
+            selectedEmails.filter((e) => e !== target)
+        );
+    }
+    function toggleBackupEmail(target) {
+        setSelectedEmails((prev) => prev.includes(target) ? prev.filter((e) => e !== target) : [...prev, target]);
     }
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
@@ -2578,37 +2601,57 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         }
                     }, "추가")),
                 backupEmails.length > 0 && React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } },
-                    backupEmails.map((em) => React.createElement("div", {
-                        key: em,
-                        style: {
-                            display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6,
-                            background: "#fff", border: "1px solid var(--line)", borderRadius: 8, padding: "6px 9px"
-                        }
-                    },
-                        React.createElement("span", { style: { fontSize: 12.5, color: "var(--ink)", fontWeight: 600, wordBreak: "break-all" } }, em),
-                        React.createElement("button", {
-                            onClick: () => removeBackupEmail(em),
-                            "aria-label": `${em} 삭제`,
+                    backupEmails.map((em) => {
+                        const checked = selectedEmails.includes(em);
+                        return React.createElement("div", {
+                            key: em,
+                            onClick: () => toggleBackupEmail(em),
                             style: {
-                                background: "none", border: "none", color: "var(--rust)",
-                                fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", flexShrink: 0
+                                display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6,
+                                background: checked ? "#EEF5FB" : "#fff",
+                                border: checked ? "1px solid #2E6DA4" : "1px solid var(--line)",
+                                borderRadius: 8, padding: "6px 9px", cursor: "pointer"
                             }
-                        }, "✕")))),
+                        },
+                            React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 7, minWidth: 0, flex: 1 } },
+                                React.createElement("input", {
+                                    type: "checkbox",
+                                    checked,
+                                    onChange: () => toggleBackupEmail(em),
+                                    onClick: (e) => e.stopPropagation(),
+                                    style: { width: 16, height: 16, accentColor: "#2E6DA4", flexShrink: 0 }
+                                }),
+                                React.createElement("span", { style: { fontSize: 12.5, color: "var(--ink)", fontWeight: checked ? 700 : 500, wordBreak: "break-all" } }, em)),
+                            React.createElement("button", {
+                                onClick: (e) => { e.stopPropagation(); removeBackupEmail(em); },
+                                "aria-label": `${em} 삭제`,
+                                style: {
+                                    background: "none", border: "none", color: "var(--rust)",
+                                    fontSize: 14, fontWeight: 800, cursor: "pointer", padding: "0 4px", flexShrink: 0
+                                }
+                            }, "✕"));
+                    })),
                 React.createElement("button", {
                     disabled: zippingEmail,
                     onClick: () => {
                         const draftParts = String(emailDraft || "").split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
-                        const merged = draftParts.length > 0 ? persistBackupEmails([...backupEmails, ...draftParts]) : backupEmails;
-                        if (draftParts.length > 0) setEmailDraft("");
-                        if (merged.length === 0) {
-                            setIoMsg("먼저 받을 이메일 주소를 추가해 주세요.");
+                        let targets = selectedEmails.filter((e) => backupEmails.includes(e));
+                        if (draftParts.length > 0) {
+                            const nextAll = Array.from(new Set([...backupEmails, ...draftParts]));
+                            const nextSel = Array.from(new Set([...targets, ...draftParts]));
+                            persistBackupEmails(nextAll, nextSel);
+                            targets = nextSel;
+                            setEmailDraft("");
+                        }
+                        if (targets.length === 0) {
+                            setIoMsg(backupEmails.length > 0 ? "보낼 이메일을 하나 이상 체크해 주세요." : "먼저 받을 이메일 주소를 추가해 주세요.");
                             return;
                         }
                         if (hasNativeBackup && typeof window.AndroidBackup.zipAndEmailBackups === "function") {
                             setZippingEmail(true);
-                            setIoMsg("백업 파일을 ZIP으로 압축하고 있어요…");
+                            setIoMsg(`선택한 이메일(${targets.length}명)로 보낼 ZIP 파일을 압축하고 있어요…`);
                             try {
-                                window.AndroidBackup.zipAndEmailBackups(merged.join(","));
+                                window.AndroidBackup.zipAndEmailBackups(targets.join(","));
                             } catch (e) {
                                 setZippingEmail(false);
                                 setIoMsg("ZIP 압축 실패: " + (e && e.message ? e.message : e));
@@ -2622,7 +2665,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         borderRadius: 8, padding: "9px 10px", fontSize: 12.5, fontWeight: 800,
                         cursor: zippingEmail ? "default" : "pointer"
                     }
-                }, zippingEmail ? "압축 중…" : "ZIP 압축 후 메일 보내기")),
+                }, zippingEmail ? "압축 중…" : `선택한 이메일로 ZIP 보내기 (${selectedEmails.length}명)`)),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,

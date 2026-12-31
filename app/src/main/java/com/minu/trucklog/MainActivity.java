@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.104");
+        root.put("version", "1.0.105");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1451,8 +1451,7 @@ public class MainActivity extends Activity {
                     final Uri contentUri = Uri.parse("content://" + ZipShareProvider.AUTHORITY + "/" + Uri.encode(zipName));
                     runOnUiThread(() -> {
                         try {
-                            Intent intent = new Intent(Intent.ACTION_SEND);
-                            intent.setType("application/zip");
+                            String[] emailArr = new String[0];
                             if (!targetEmail.isEmpty()) {
                                 String[] parts = targetEmail.split("[,;\\s]+");
                                 List<String> valid = new ArrayList<>();
@@ -1460,15 +1459,44 @@ public class MainActivity extends Activity {
                                     String t = p == null ? "" : p.trim();
                                     if (!t.isEmpty()) valid.add(t);
                                 }
-                                if (!valid.isEmpty()) {
-                                    intent.putExtra(Intent.EXTRA_EMAIL, valid.toArray(new String[0]));
-                                }
+                                emailArr = valid.toArray(new String[0]);
                             }
-                            intent.putExtra(Intent.EXTRA_SUBJECT, "[차량 운행 일보] 백업 파일 (" + today + ")");
-                            intent.putExtra(Intent.EXTRA_TEXT, "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.");
+                            String subject = "[차량 운행 일보] 백업 파일 (" + today + ")";
+                            String body = "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.";
+                            android.content.ClipData clip = android.content.ClipData.newRawUri(zipName, contentUri);
+
+                            Intent intent = new Intent(Intent.ACTION_SEND);
+                            intent.setType("application/zip");
+                            if (emailArr.length > 0) {
+                                intent.putExtra(Intent.EXTRA_EMAIL, emailArr);
+                            }
+                            intent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                            intent.putExtra(Intent.EXTRA_TEXT, body);
                             intent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                            intent.setClipData(clip);
                             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            startActivity(Intent.createChooser(intent, "백업 ZIP 메일 보내기"));
+
+                            // Restrict to email apps so recipients in EXTRA_EMAIL are honored
+                            Intent emailSelector = new Intent(Intent.ACTION_SENDTO);
+                            emailSelector.setData(Uri.parse("mailto:"));
+                            intent.setSelector(emailSelector);
+
+                            try {
+                                startActivity(Intent.createChooser(intent, "등록된 이메일로 백업 ZIP 보내기"));
+                            } catch (android.content.ActivityNotFoundException noMail) {
+                                // Fallback: generic SEND chooser if no mail app declares selector
+                                Intent fallback = new Intent(Intent.ACTION_SEND);
+                                fallback.setType("application/zip");
+                                if (emailArr.length > 0) {
+                                    fallback.putExtra(Intent.EXTRA_EMAIL, emailArr);
+                                }
+                                fallback.putExtra(Intent.EXTRA_SUBJECT, subject);
+                                fallback.putExtra(Intent.EXTRA_TEXT, body);
+                                fallback.putExtra(Intent.EXTRA_STREAM, contentUri);
+                                fallback.setClipData(clip);
+                                fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                startActivity(Intent.createChooser(fallback, "등록된 이메일로 백업 ZIP 보내기"));
+                            }
                             notifyZipEmailResult("OK", fileCount, zipName);
                         } catch (Exception e) {
                             notifyZipEmailResult("ERR:" + e.getMessage(), fileCount, zipName);
