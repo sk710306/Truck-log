@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.108");
+        root.put("version", "1.0.109");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1380,8 +1380,15 @@ public class MainActivity extends Activity {
                             try {
                                 ContentResolver resolver = getContentResolver();
                                 String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                                // If the picked folder contains a "작업일지백업" subfolder, zip only that subfolder in full.
+                                // Otherwise zip the entire picked folder itself (e.g. user already picked "작업일지백업").
+                                String targetDocId = treeDocId;
+                                String subBackupId = findDirectChildDirId(resolver, treeUri, treeDocId, "작업일지백업");
+                                if (subBackupId != null && !subBackupId.isEmpty()) {
+                                    targetDocId = subBackupId;
+                                }
                                 List<JSONObject> docs = new ArrayList<>();
-                                collectAllDocsForZip(resolver, treeUri, treeDocId, "", 0, docs);
+                                collectAllDocsForZip(resolver, treeUri, targetDocId, "", 0, docs);
                                 treeFound = docs.size();
                                 byte[] buf = new byte[8192];
                                 for (JSONObject d : docs) {
@@ -1410,10 +1417,7 @@ public class MainActivity extends Activity {
                             } catch (Exception ex) {
                                 lastErr = "tree:" + ex.getClass().getSimpleName() + ":" + ex.getMessage();
                             }
-                        }
-
-                        // Fallback to MediaStore when no folder is set or custom folder returned 0 files
-                        if (count == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             try {
                                 ContentResolver resolver = getContentResolver();
                                 String[] proj = new String[]{
@@ -1681,6 +1685,27 @@ public class MainActivity extends Activity {
         public void clearImageFolder() {
             getPrefs().edit().remove(KEY_IMAGE_TREE_URI).remove(KEY_IMAGE_TREE_LABEL).apply();
             notifyImageFolderChanged("");
+        }
+
+        private String findDirectChildDirId(ContentResolver resolver, Uri treeUri, String parentDocId, String targetName) {
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c == null) return null;
+                while (c.moveToNext()) {
+                    String docId = c.getString(0);
+                    String name = c.getString(1);
+                    String mime = c.getString(2);
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) && targetName.equals(name)) {
+                        return docId;
+                    }
+                }
+            } catch (Exception ignored) { }
+            return null;
         }
 
         private void collectAllDocsForZip(ContentResolver resolver, Uri treeUri, String parentDocId, String relFolder, int depth, List<JSONObject> out) {
