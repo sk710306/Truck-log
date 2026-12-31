@@ -1067,7 +1067,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.117");
+        root.put("version", "1.0.118");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1390,7 +1390,8 @@ public class MainActivity extends Activity {
             if (saved != null && !saved.isEmpty()) {
                 String trimmed = saved.replaceAll("[/\\\\]+$", "");
                 if (trimmed.matches(".*[/\\\\](19|20)\\d{2}(?:년도)?$")) {
-                    return trimmed;
+                    // Single year folder pinned via SAF: show actual folder + hint so user knows it won't auto-switch
+                    return trimmed + " (고정됨 · 상위 '작업일지백업' 선택 시 자동 전환)";
                 }
                 if (trimmed.endsWith("작업일지백업")) {
                     return trimmed + "/" + yrDir;
@@ -1398,6 +1399,15 @@ public class MainActivity extends Activity {
                 return trimmed + "/작업일지백업/" + yrDir;
             }
             return "Download/" + yrFolderFull;
+        }
+
+        @JavascriptInterface
+        public void resetBackupFolder() {
+            getPrefs().edit().remove(KEY_TREE_URI).remove(KEY_TREE_LABEL).apply();
+            runOnUiThread(() -> {
+                String next = getBackupFolderLabelForYear(null);
+                webView.evaluateJavascript("if(window.__onBackupFolderPicked)window.__onBackupFolderPicked('');", null);
+            });
         }
 
         @JavascriptInterface
