@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
     private static final int TREE_CHOOSER_REQ = 1002;
     private static final int DIRECT_RESTORE_REQ = 1003;
     private static final int IMAGE_TREE_CHOOSER_REQ = 1004;
+    private static final int ZIP_TREE_CHOOSER_REQ = 1005;
+    private String pendingZipEmail = "";
     private static final String SUB_FOLDER = "차량운행일보/작업일지백업";
     private static final String IMAGE_SUB_FOLDER = "차량운행일보/이미지";
 
@@ -1029,7 +1031,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.111");
+        root.put("version", "1.0.112");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1222,6 +1224,22 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (requestCode == ZIP_TREE_CHOOSER_REQ) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri pickedTree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                        pickedTree,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
+                } catch (Exception ignored) { }
+                String label = formatTreeLabel(pickedTree);
+                runZipAndEmail(pendingZipEmail, pickedTree, label);
+            } else {
+                notifyZipEmailResult("CANCEL", 0, "");
+            }
+            return;
+        }
         if (requestCode == DIRECT_RESTORE_REQ) {
             if (resultCode == Activity.RESULT_OK && data != null) {
                 List<Uri> uris = new ArrayList<>();
@@ -1350,6 +1368,43 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void zipAndEmailBackups(String toEmail) {
             final String targetEmail = (toEmail == null ? "" : toEmail.trim());
+            String savedLabel = getPrefs().getString(KEY_TREE_LABEL, "");
+            Uri savedTree = getSavedTreeUri();
+            // If no folder is set or the configured folder points to a single year folder (e.g. .../2026년도),
+            // prompt user to pick the parent 작업일지백업 folder once so ALL years are zipped without touching save path.
+            boolean isSingleYear = savedLabel != null && savedLabel.matches(".*[/\\\\](19|20)\\d{2}(년도)?[/\\\\]?$");
+            if (savedTree == null || isSingleYear) {
+                pickFolderAndZipEmail(targetEmail);
+                return;
+            }
+            runZipAndEmail(targetEmail, savedTree, savedLabel);
+        }
+
+        @JavascriptInterface
+        public void pickFolderAndZipEmail(String toEmail) {
+            final String targetEmail = (toEmail == null ? "" : toEmail.trim());
+            pendingZipEmail = targetEmail;
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    );
+                    Uri initialUri = getSavedTreeDocumentUri();
+                    if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri);
+                    }
+                    startActivityForResult(intent, ZIP_TREE_CHOOSER_REQ);
+                } catch (Exception e) {
+                    notifyZipEmailResult("ERR:" + e.getMessage(), 0, "");
+                }
+            });
+        }
+
+        private void runZipAndEmail(String toEmail, Uri explicitTreeUri, String explicitLabel) {
+            final String targetEmail = (toEmail == null ? "" : toEmail.trim());
             new Thread(() -> {
                 try {
                     File outDir = new File(getCacheDir(), "shared_backups");
@@ -1372,11 +1427,11 @@ public class MainActivity extends Activity {
                     int mediaFound = 0;
                     int failedOpen = 0;
                     String lastErr = "";
-                    String savedLabel = getPrefs().getString(KEY_TREE_LABEL, "");
+                    String savedLabel = (explicitLabel != null && !explicitLabel.isEmpty()) ? explicitLabel : getPrefs().getString(KEY_TREE_LABEL, "");
                     java.util.Set<String> includedFolders = new java.util.TreeSet<>();
                     java.util.Set<String> usedEntries = new java.util.HashSet<>();
                     try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(zipFile))) {
-                        Uri treeUri = getSavedTreeUri();
+                        Uri treeUri = explicitTreeUri != null ? explicitTreeUri : getSavedTreeUri();
                         if (treeUri != null) {
                             try {
                                 ContentResolver resolver = getContentResolver();

@@ -2200,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.111";
+    const APP_VERSION = "v1.0.112";
     const [backupEmails, setBackupEmails] = useState(() => {
         try {
             let raw = "";
@@ -2316,6 +2316,8 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             if (status && (status === "OK" || status.startsWith("OK|"))) {
                 const folders = status.startsWith("OK|") ? status.slice(3) : "";
                 setIoMsg(`백업 ${count}개를 ${zipName || "ZIP"}으로 압축해 Gmail을 열었어요.` + (folders ? ` (폴더: ${folders})` : ""));
+            } else if (status === "CANCEL") {
+                setIoMsg("폴더 선택을 취소했어요.");
             } else if (status && status.startsWith("ERR:no_files")) {
                 const detail = status.includes("|") ? " (" + status.slice(status.indexOf("|") + 1) + ")" : "";
                 setIoMsg("압축할 작업일지백업 파일을 찾지 못했어요." + detail);
@@ -2667,7 +2669,42 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         borderRadius: 8, padding: "9px 10px", fontSize: 12.5, fontWeight: 800,
                         cursor: zippingEmail ? "default" : "pointer"
                     }
-                }, zippingEmail ? "압축 중…" : `Gmail로 작업일지백업 ZIP 보내기 (${selectedEmails.length}명)`)),
+                }, zippingEmail ? "압축 중…" : `Gmail로 작업일지백업 ZIP 보내기 (${selectedEmails.length}명)`),
+                hasNativeBackup && React.createElement("button", {
+                    disabled: zippingEmail,
+                    onClick: () => {
+                        const draftParts = String(emailDraft || "").split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+                        let targets = selectedEmails.filter((e) => backupEmails.includes(e));
+                        if (draftParts.length > 0) {
+                            const nextAll = Array.from(new Set([...backupEmails, ...draftParts]));
+                            const nextSel = Array.from(new Set([...targets, ...draftParts]));
+                            persistBackupEmails(nextAll, nextSel);
+                            targets = nextSel;
+                            setEmailDraft("");
+                        }
+                        if (targets.length === 0) {
+                            setIoMsg(backupEmails.length > 0 ? "보낼 이메일을 하나 이상 체크해 주세요." : "먼저 받을 이메일 주소를 추가해 주세요.");
+                            return;
+                        }
+                        if (typeof window.AndroidBackup.pickFolderAndZipEmail === "function") {
+                            setZippingEmail(true);
+                            setIoMsg("압축할 작업일지백업 상위 폴더를 선택해 주세요…");
+                            try {
+                                window.AndroidBackup.pickFolderAndZipEmail(targets.join(","));
+                            } catch (e) {
+                                setZippingEmail(false);
+                                setIoMsg("폴더 선택 실패: " + (e && e.message ? e.message : e));
+                            }
+                        } else {
+                            setIoMsg("이 기능은 최신 APK 앱에서 사용할 수 있어요.");
+                        }
+                    },
+                    style: {
+                        background: "#fff", color: "#2E6DA4", border: "1px solid #2E6DA4",
+                        borderRadius: 8, padding: "7px 10px", fontSize: 12, fontWeight: 700,
+                        cursor: zippingEmail ? "default" : "pointer"
+                    }
+                }, "폴더 직접 골라 전체 연도 ZIP 보내기")),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,
