@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.105");
+        root.put("version", "1.0.106");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1350,9 +1350,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void zipAndEmailBackups(String toEmail) {
             final String targetEmail = (toEmail == null ? "" : toEmail.trim());
-            if (!targetEmail.isEmpty()) {
-                getPrefs().edit().putString(KEY_BACKUP_EMAIL, targetEmail).apply();
-            }
             new Thread(() -> {
                 try {
                     File outDir = new File(getCacheDir(), "shared_backups");
@@ -1465,26 +1462,62 @@ public class MainActivity extends Activity {
                             String body = "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.";
                             android.content.ClipData clip = android.content.ClipData.newRawUri(zipName, contentUri);
 
-                            Intent intent = new Intent(Intent.ACTION_SEND);
-                            intent.setType("application/zip");
-                            if (emailArr.length > 0) {
-                                intent.putExtra(Intent.EXTRA_EMAIL, emailArr);
+                            android.content.pm.PackageManager pm = getPackageManager();
+                            java.util.Set<String> mailPackages = new java.util.HashSet<>();
+                            Intent mailProbe = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"));
+                            List<android.content.pm.ResolveInfo> mailApps = pm.queryIntentActivities(mailProbe, 0);
+                            if (mailApps != null) {
+                                for (android.content.pm.ResolveInfo ri : mailApps) {
+                                    if (ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                                        mailPackages.add(ri.activityInfo.packageName);
+                                    }
+                                }
                             }
-                            intent.putExtra(Intent.EXTRA_SUBJECT, subject);
-                            intent.putExtra(Intent.EXTRA_TEXT, body);
-                            intent.putExtra(Intent.EXTRA_STREAM, contentUri);
-                            intent.setClipData(clip);
-                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-                            // Restrict to email apps so recipients in EXTRA_EMAIL are honored
-                            Intent emailSelector = new Intent(Intent.ACTION_SENDTO);
-                            emailSelector.setData(Uri.parse("mailto:"));
-                            intent.setSelector(emailSelector);
+                            List<Intent> targeted = new ArrayList<>();
+                            if (!mailPackages.isEmpty()) {
+                                Intent sendProbe = new Intent(Intent.ACTION_SEND);
+                                sendProbe.setType("application/zip");
+                                List<android.content.pm.ResolveInfo> sendApps = pm.queryIntentActivities(sendProbe, 0);
+                                java.util.Set<String> seenComp = new java.util.HashSet<>();
+                                if (sendApps != null) {
+                                    for (android.content.pm.ResolveInfo ri : sendApps) {
+                                        if (ri.activityInfo == null) continue;
+                                        String pkg = ri.activityInfo.packageName;
+                                        String cls = ri.activityInfo.name;
+                                        if (pkg == null || cls == null || !mailPackages.contains(pkg)) continue;
+                                        String key = pkg + "/" + cls;
+                                        if (seenComp.contains(key)) continue;
+                                        seenComp.add(key);
 
-                            try {
-                                startActivity(Intent.createChooser(intent, "등록된 이메일로 백업 ZIP 보내기"));
-                            } catch (android.content.ActivityNotFoundException noMail) {
-                                // Fallback: generic SEND chooser if no mail app declares selector
+                                        Intent mailIntent = new Intent(Intent.ACTION_SEND);
+                                        mailIntent.setType("application/zip");
+                                        mailIntent.setClassName(pkg, cls);
+                                        if (emailArr.length > 0) {
+                                            mailIntent.putExtra(Intent.EXTRA_EMAIL, emailArr);
+                                        }
+                                        mailIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                                        mailIntent.putExtra(Intent.EXTRA_TEXT, body);
+                                        mailIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                                        mailIntent.setClipData(clip);
+                                        mailIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                        try {
+                                            grantUriPermission(pkg, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                        } catch (Exception ignored) { }
+                                        targeted.add(mailIntent);
+                                    }
+                                }
+                            }
+
+                            if (targeted.size() == 1) {
+                                startActivity(targeted.get(0));
+                            } else if (targeted.size() > 1) {
+                                Intent first = targeted.remove(0);
+                                Intent chooser = Intent.createChooser(first, "보낼 메일 앱 선택");
+                                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, targeted.toArray(new Intent[0]));
+                                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                startActivity(chooser);
+                            } else {
                                 Intent fallback = new Intent(Intent.ACTION_SEND);
                                 fallback.setType("application/zip");
                                 if (emailArr.length > 0) {
