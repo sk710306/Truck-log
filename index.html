@@ -2201,7 +2201,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.116";
+    const APP_VERSION = "v1.0.117";
     const [zipFolderModalOpen, setZipFolderModalOpen] = useState(false);
     const [zipFolder, setZipFolder] = useState(() => {
         try {
@@ -2309,9 +2309,19 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup && !hasNativeImageFolder) return;
         window.__onBackupFolderPicked = (label) => {
-            setBackupFolder(label || `Download/차량운행일보/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
+            const yr = String(month || "").slice(0, 4) || String(new Date().getFullYear());
+            let nextLabel = "";
+            try {
+                if (typeof window.AndroidBackup.getBackupFolderLabelForYear === "function") {
+                    nextLabel = window.AndroidBackup.getBackupFolderLabelForYear(month || "") || "";
+                }
+            } catch (e) {}
+            if (!nextLabel) {
+                nextLabel = label ? `${label.replace(/\/+$/, "")}/${yr}년도` : `Download/차량운행일보/작업일지백업/${yr}년도`;
+            }
+            setBackupFolder(nextLabel);
             setBackupList(null);
-            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/차량운행일보/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${nextLabel}` : `기본 저장 폴더(${nextLabel})로 되돌렸어요.`);
         };
         window.__onImageFolderPicked = (label) => {
             const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth();

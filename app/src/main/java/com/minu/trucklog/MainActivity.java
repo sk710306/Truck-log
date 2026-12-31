@@ -1067,7 +1067,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.116");
+        root.put("version", "1.0.117");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1379,16 +1379,25 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getBackupFolderLabel() {
-            String saved = getPrefs().getString(KEY_TREE_LABEL, "");
-            if (saved != null && !saved.isEmpty()) return saved;
-            return "Download/" + getYearBackupFolder(null);
+            return getBackupFolderLabelForYear(null);
         }
 
         @JavascriptInterface
         public String getBackupFolderLabelForYear(String year) {
+            String yrFolderFull = getYearBackupFolder(year);
+            String yrDir = yrFolderFull.substring(yrFolderFull.lastIndexOf('/') + 1); // e.g. "2026년도"
             String saved = getPrefs().getString(KEY_TREE_LABEL, "");
-            if (saved != null && !saved.isEmpty()) return saved;
-            return "Download/" + getYearBackupFolder(year);
+            if (saved != null && !saved.isEmpty()) {
+                String trimmed = saved.replaceAll("[/\\\\]+$", "");
+                if (trimmed.matches(".*[/\\\\](19|20)\\d{2}(?:년도)?$")) {
+                    return trimmed;
+                }
+                if (trimmed.endsWith("작업일지백업")) {
+                    return trimmed + "/" + yrDir;
+                }
+                return trimmed + "/작업일지백업/" + yrDir;
+            }
+            return "Download/" + yrFolderFull;
         }
 
         @JavascriptInterface
