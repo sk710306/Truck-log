@@ -1234,9 +1234,9 @@ public class MainActivity extends Activity {
                     );
                 } catch (Exception ignored) { }
                 String label = formatTreeLabel(pickedTree);
-                runZipAndEmail(pendingZipEmail, pickedTree, label);
+                new BackupBridge().runZipAndEmail(pendingZipEmail, pickedTree, label);
             } else {
-                notifyZipEmailResult("CANCEL", 0, "");
+                new BackupBridge().notifyZipEmailResult("CANCEL", 0, "");
             }
             return;
         }
