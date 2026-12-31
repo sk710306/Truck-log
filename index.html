@@ -336,11 +336,6 @@ function ImagePreviewModal({ url, blob, filename, onClose }) {
                         flex: 1, background: "rgba(255,255,255,.14)", color: "#fff", border: "1.5px solid rgba(255,255,255,.35)", borderRadius: 12,
                         padding: "13px", fontSize: 14, fontWeight: 700, cursor: "pointer"
                     } }, "\uACF5\uC720 / \uC800\uC7A5"))),
-            React.createElement("button", { onClick: onClose, style: {
-                    width: "100%", background: "rgba(255,255,255,.16)", color: "#fff", border: "1.5px solid rgba(255,255,255,.35)",
-                    borderRadius: 12, padding: "12px", fontSize: 14.5, fontWeight: 700, cursor: "pointer",
-                    marginBottom: savedMsg ? 8 : 10
-                } }, "\uC2DC\uD2B8\uB85C \uB3CC\uC544\uAC00\uAE30"),
             savedMsg && (React.createElement("div", { style: { color: "#F2A900", fontSize: 12, textAlign: "center", marginBottom: 8 } }, savedMsg)),
             React.createElement("div", { style: { color: "#CFC9BC", fontSize: 11.5, textAlign: "center", lineHeight: 1.45 } },
                 "\uC800\uC7A5\uC774 \uC548 \uB418\uB294 \uAE30\uAE30\uB294 ",
@@ -2205,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.95";
+    const APP_VERSION = "v1.0.96";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
