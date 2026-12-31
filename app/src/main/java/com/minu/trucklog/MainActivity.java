@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.106");
+        root.put("version", "1.0.107");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1375,14 +1375,15 @@ public class MainActivity extends Activity {
                             ContentResolver resolver = getContentResolver();
                             String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
                             List<JSONObject> docs = new ArrayList<>();
-                            collectBackupDocs(resolver, treeUri, treeDocId, "", 0, docs);
+                            collectAllDocsForZip(resolver, treeUri, treeDocId, "", 0, docs);
                             byte[] buf = new byte[8192];
                             for (JSONObject d : docs) {
                                 String name = d.optString("name", "");
                                 String folder = d.optString("folder", "");
                                 String uriStr = d.optString("uri", "");
                                 if (name.isEmpty() || uriStr.isEmpty()) continue;
-                                String entryName = folder.isEmpty() ? name : (folder + "/" + name);
+                                String innerPath = folder.isEmpty() ? name : (folder + "/" + name);
+                                String entryName = innerPath.startsWith("작업일지백업/") ? innerPath : ("작업일지백업/" + innerPath);
                                 if (usedEntries.contains(entryName)) {
                                     entryName = count + "_" + entryName;
                                 }
@@ -1403,10 +1404,8 @@ public class MainActivity extends Activity {
                                 MediaStore.Downloads.DISPLAY_NAME,
                                 MediaStore.Downloads.RELATIVE_PATH
                             };
-                            String sel = "(" + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?)";
-                            String[] args = new String[]{ "%.xlsx", "%.json" };
                             byte[] buf = new byte[8192];
-                            try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, sel, args, MediaStore.Downloads.DATE_MODIFIED + " DESC")) {
+                            try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Downloads.DATE_MODIFIED + " DESC")) {
                                 if (c != null) {
                                     while (c.moveToNext()) {
                                         long id = c.getLong(0);
@@ -1416,7 +1415,9 @@ public class MainActivity extends Activity {
                                         if (!rel.contains(SUB_FOLDER) && !rel.contains("운송/작업일지백업")) continue;
                                         String cleanRel = rel.replace(Environment.DIRECTORY_DOWNLOADS + "/", "");
                                         if (cleanRel.endsWith("/")) cleanRel = cleanRel.substring(0, cleanRel.length() - 1);
-                                        String entryName = cleanRel.isEmpty() ? name : (cleanRel + "/" + name);
+                                        int idx = cleanRel.indexOf("작업일지백업");
+                                        String zipRel = idx >= 0 ? cleanRel.substring(idx) : ("작업일지백업/" + cleanRel);
+                                        String entryName = zipRel + "/" + name;
                                         if (usedEntries.contains(entryName)) {
                                             entryName = count + "_" + entryName;
                                         }
@@ -1435,7 +1436,7 @@ public class MainActivity extends Activity {
                             }
                         } else {
                             File root = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
-                            count = addDirToZip(zos, root, "", usedEntries);
+                            count = addDirToZip(zos, root, "작업일지백업", usedEntries);
                         }
                     }
 
@@ -1462,7 +1463,29 @@ public class MainActivity extends Activity {
                             String body = "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.";
                             android.content.ClipData clip = android.content.ClipData.newRawUri(zipName, contentUri);
 
+                            // Prefer Gmail directly so recipient + subject + ZIP attachment open in Gmail
+                            Intent gmailIntent = new Intent(Intent.ACTION_SEND);
+                            gmailIntent.setType("application/zip");
+                            gmailIntent.setPackage("com.google.android.gm");
+                            if (emailArr.length > 0) {
+                                gmailIntent.putExtra(Intent.EXTRA_EMAIL, emailArr);
+                            }
+                            gmailIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                            gmailIntent.putExtra(Intent.EXTRA_TEXT, body);
+                            gmailIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                            gmailIntent.setClipData(clip);
+                            gmailIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
                             android.content.pm.PackageManager pm = getPackageManager();
+                            if (gmailIntent.resolveActivity(pm) != null) {
+                                try {
+                                    grantUriPermission("com.google.android.gm", contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                } catch (Exception ignored) { }
+                                startActivity(gmailIntent);
+                                notifyZipEmailResult("OK", fileCount, zipName);
+                                return;
+                            }
+
                             java.util.Set<String> mailPackages = new java.util.HashSet<>();
                             Intent mailProbe = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"));
                             List<android.content.pm.ResolveInfo> mailApps = pm.queryIntentActivities(mailProbe, 0);
@@ -1630,6 +1653,39 @@ public class MainActivity extends Activity {
         public void clearImageFolder() {
             getPrefs().edit().remove(KEY_IMAGE_TREE_URI).remove(KEY_IMAGE_TREE_LABEL).apply();
             notifyImageFolderChanged("");
+        }
+
+        private void collectAllDocsForZip(ContentResolver resolver, Uri treeUri, String parentDocId, String relFolder, int depth, List<JSONObject> out) {
+            if (depth > 6) return;
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c == null) return;
+                while (c.moveToNext()) {
+                    String docId = c.getString(0);
+                    String name = c.getString(1);
+                    long mod = c.getLong(2);
+                    String mime = c.getString(3);
+                    if (name == null) continue;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                        String nextFolder = relFolder.isEmpty() ? name : (relFolder + "/" + name);
+                        collectAllDocsForZip(resolver, treeUri, docId, nextFolder, depth + 1, out);
+                    } else {
+                        Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                        JSONObject obj = new JSONObject();
+                        obj.put("name", name);
+                        obj.put("uri", fileUri.toString());
+                        obj.put("modified", mod);
+                        obj.put("folder", relFolder);
+                        out.add(obj);
+                    }
+                }
+            } catch (Exception ignored) { }
         }
 
         private void collectBackupDocs(ContentResolver resolver, Uri treeUri, String parentDocId, String relFolder, int depth, List<JSONObject> out) {

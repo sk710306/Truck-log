@@ -2200,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.106";
+    const APP_VERSION = "v1.0.107";
     const [backupEmails, setBackupEmails] = useState(() => {
         try {
             let raw = "";
@@ -2665,7 +2665,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                         borderRadius: 8, padding: "9px 10px", fontSize: 12.5, fontWeight: 800,
                         cursor: zippingEmail ? "default" : "pointer"
                     }
-                }, zippingEmail ? "압축 중…" : `선택한 이메일로 ZIP 보내기 (${selectedEmails.length}명)`)),
+                }, zippingEmail ? "압축 중…" : `Gmail로 작업일지백업 ZIP 보내기 (${selectedEmails.length}명)`)),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,
