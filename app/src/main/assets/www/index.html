@@ -2205,7 +2205,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.92";
+    const APP_VERSION = "v1.0.93";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
@@ -2252,9 +2252,11 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
         };
         window.__onImageFolderPicked = (label) => {
             const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth();
-            const defLabel = `Download/운송/이미지/${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월`;
-            setImageFolder(label || defLabel);
-            setIoMsg(label ? `이미지 저장 경로를 변경했어요: ${label}` : `기본 이미지 저장 경로(${defLabel})로 되돌렸어요.`);
+            const ymSub = `${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월`;
+            const defLabel = `Download/운송/이미지/${ymSub}`;
+            const nextLabel = label ? `${label}/${ymSub}` : defLabel;
+            setImageFolder(nextLabel);
+            setIoMsg(label ? `이미지 저장 경로를 변경했어요: ${nextLabel}` : `기본 이미지 저장 경로(${defLabel})로 되돌렸어요.`);
         };
         window.__onNativeBackupFileRead = (status, filename, content) => {
             if (status === "OK") {

@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         return SUB_FOLDER + "/" + yr + "년도";
     }
 
-    private String getYearMonthImageFolder(String monthOrHint) {
+    private String[] extractYearMonthParts(String monthOrHint) {
         String yr = null;
         String mm = null;
         if (monthOrHint != null && monthOrHint.matches("^(\\d{4})-(\\d{2})$")) {
@@ -109,7 +109,12 @@ public class MainActivity extends Activity {
         if (mm == null) {
             mm = new java.text.SimpleDateFormat("MM", java.util.Locale.KOREA).format(now);
         }
-        return IMAGE_SUB_FOLDER + "/" + yr + "년도/" + mm + "월";
+        return new String[]{yr, mm};
+    }
+
+    private String getYearMonthImageFolder(String monthOrHint) {
+        String[] ym = extractYearMonthParts(monthOrHint);
+        return IMAGE_SUB_FOLDER + "/" + ym[0] + "년도/" + ym[1] + "월";
     }
 
     private void cleanupImageDuplicates(String subFolder, String filename, Uri keepUri) {
@@ -279,11 +284,58 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String getOrCreateChildDirectory(ContentResolver resolver, Uri treeUri, String parentDocId, String dirName) {
+        try {
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+            String[] projection = new String[]{
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            };
+            try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String docId = c.getString(0);
+                        String name = c.getString(1);
+                        String mime = c.getString(2);
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) && dirName.equals(name)) {
+                            return docId;
+                        }
+                    }
+                }
+            }
+            Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId);
+            Uri created = DocumentsContract.createDocument(resolver, parentUri, DocumentsContract.Document.MIME_TYPE_DIR, dirName);
+            if (created != null) {
+                return DocumentsContract.getDocumentId(created);
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     private String writeImageToTreeOverwrite(Uri treeUri, String filename, String mimeType, byte[] bytes) {
         try {
             ContentResolver resolver = getContentResolver();
             String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
-            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId);
+            String[] ym = extractYearMonthParts(filename);
+            String yearDirName = ym[0] + "년도";
+            String monthDirName = ym[1] + "월";
+
+            String yearDocId = getOrCreateChildDirectory(resolver, treeUri, treeDocId, yearDirName);
+            String targetDocId = treeDocId;
+            String subPathLabel = "";
+            if (yearDocId != null) {
+                String monthDocId = getOrCreateChildDirectory(resolver, treeUri, yearDocId, monthDirName);
+                if (monthDocId != null) {
+                    targetDocId = monthDocId;
+                    subPathLabel = "/" + yearDirName + "/" + monthDirName;
+                } else {
+                    targetDocId = yearDocId;
+                    subPathLabel = "/" + yearDirName;
+                }
+            }
+
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId);
             String baseNoExt = filename.replaceAll("(?i)\\.(?:jpg|jpeg|png)$", "");
             String dupRegex = "(?i)^" + java.util.regex.Pattern.quote(baseNoExt) + "(?:\\s*\\(\\d+\\))?\\.(?:jpg|jpeg|png)$";
             String[] projection = new String[]{
@@ -311,7 +363,7 @@ public class MainActivity extends Activity {
                 for (Uri u : extrasToDelete) {
                     try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
                 }
-                return "OK:" + formatTreeLabel(treeUri) + "/" + filename;
+                return "OK:" + formatTreeLabel(treeUri) + subPathLabel + "/" + filename;
             }
             if (exactExisting != null) {
                 extrasToDelete.add(exactExisting);
@@ -319,7 +371,15 @@ public class MainActivity extends Activity {
             for (Uri u : extrasToDelete) {
                 try { DocumentsContract.deleteDocument(resolver, u); } catch (Exception ignored) { }
             }
-            return writeBytesToTree(treeUri, filename, mimeType, bytes);
+            Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, targetDocId);
+            Uri docUri = DocumentsContract.createDocument(resolver, parentUri, mimeType, filename);
+            if (docUri == null) return null;
+            try (OutputStream os = resolver.openOutputStream(docUri, "w")) {
+                if (os == null) return null;
+                os.write(bytes);
+                os.flush();
+            }
+            return "OK:" + formatTreeLabel(treeUri) + subPathLabel + "/" + filename;
         } catch (Exception e) {
             return null;
         }
@@ -974,7 +1034,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.92");
+        root.put("version", "1.0.93");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1290,14 +1350,20 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getImageFolderLabel() {
             String saved = getPrefs().getString(KEY_IMAGE_TREE_LABEL, "");
-            if (saved != null && !saved.isEmpty()) return saved;
+            if (saved != null && !saved.isEmpty()) {
+                String[] ym = extractYearMonthParts(null);
+                return saved + "/" + ym[0] + "년도/" + ym[1] + "월";
+            }
             return "Download/" + getYearMonthImageFolder(null);
         }
 
         @JavascriptInterface
         public String getImageFolderLabelForMonth(String month) {
             String saved = getPrefs().getString(KEY_IMAGE_TREE_LABEL, "");
-            if (saved != null && !saved.isEmpty()) return saved;
+            if (saved != null && !saved.isEmpty()) {
+                String[] ym = extractYearMonthParts(month);
+                return saved + "/" + ym[0] + "년도/" + ym[1] + "월";
+            }
             return "Download/" + getYearMonthImageFolder(month);
         }
 
