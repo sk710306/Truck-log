@@ -2200,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.107";
+    const APP_VERSION = "v1.0.108";
     const [backupEmails, setBackupEmails] = useState(() => {
         try {
             let raw = "";
@@ -2315,8 +2315,9 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             setZippingEmail(false);
             if (status === "OK") {
                 setIoMsg(`백업 ${count}개를 ${zipName || "ZIP"}으로 압축해 메일 화면을 열었어요.`);
-            } else if (status === "ERR:no_files") {
-                setIoMsg("압축할 백업 파일(.xlsx/.json)이 없어요.");
+            } else if (status && status.startsWith("ERR:no_files")) {
+                const detail = status.includes("|") ? " (" + status.slice(status.indexOf("|") + 1) + ")" : "";
+                setIoMsg("압축할 작업일지백업 파일을 찾지 못했어요." + detail);
             } else {
                 setIoMsg(`ZIP 메일 준비 실패: ${status || "오류"}`);
             }

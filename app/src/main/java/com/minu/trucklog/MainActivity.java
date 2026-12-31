@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.107");
+        root.put("version", "1.0.108");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1368,80 +1368,108 @@ public class MainActivity extends Activity {
                     File zipFile = new File(outDir, zipName);
 
                     int count = 0;
+                    int treeFound = 0;
+                    int mediaFound = 0;
+                    int failedOpen = 0;
+                    String lastErr = "";
+                    String savedLabel = getPrefs().getString(KEY_TREE_LABEL, "");
                     java.util.Set<String> usedEntries = new java.util.HashSet<>();
                     try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(zipFile))) {
                         Uri treeUri = getSavedTreeUri();
                         if (treeUri != null) {
-                            ContentResolver resolver = getContentResolver();
-                            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
-                            List<JSONObject> docs = new ArrayList<>();
-                            collectAllDocsForZip(resolver, treeUri, treeDocId, "", 0, docs);
-                            byte[] buf = new byte[8192];
-                            for (JSONObject d : docs) {
-                                String name = d.optString("name", "");
-                                String folder = d.optString("folder", "");
-                                String uriStr = d.optString("uri", "");
-                                if (name.isEmpty() || uriStr.isEmpty()) continue;
-                                String innerPath = folder.isEmpty() ? name : (folder + "/" + name);
-                                String entryName = innerPath.startsWith("작업일지백업/") ? innerPath : ("작업일지백업/" + innerPath);
-                                if (usedEntries.contains(entryName)) {
-                                    entryName = count + "_" + entryName;
-                                }
-                                usedEntries.add(entryName);
-                                try (InputStream in = resolver.openInputStream(Uri.parse(uriStr))) {
-                                    if (in == null) continue;
-                                    zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
-                                    int n;
-                                    while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
-                                    zos.closeEntry();
-                                    count++;
-                                } catch (Exception ignored) { }
-                            }
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            ContentResolver resolver = getContentResolver();
-                            String[] proj = new String[]{
-                                MediaStore.Downloads._ID,
-                                MediaStore.Downloads.DISPLAY_NAME,
-                                MediaStore.Downloads.RELATIVE_PATH
-                            };
-                            byte[] buf = new byte[8192];
-                            try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Downloads.DATE_MODIFIED + " DESC")) {
-                                if (c != null) {
-                                    while (c.moveToNext()) {
-                                        long id = c.getLong(0);
-                                        String name = c.getString(1);
-                                        String rel = c.getString(2);
-                                        if (name == null || rel == null) continue;
-                                        if (!rel.contains(SUB_FOLDER) && !rel.contains("운송/작업일지백업")) continue;
-                                        String cleanRel = rel.replace(Environment.DIRECTORY_DOWNLOADS + "/", "");
-                                        if (cleanRel.endsWith("/")) cleanRel = cleanRel.substring(0, cleanRel.length() - 1);
-                                        int idx = cleanRel.indexOf("작업일지백업");
-                                        String zipRel = idx >= 0 ? cleanRel.substring(idx) : ("작업일지백업/" + cleanRel);
-                                        String entryName = zipRel + "/" + name;
-                                        if (usedEntries.contains(entryName)) {
-                                            entryName = count + "_" + entryName;
-                                        }
+                            try {
+                                ContentResolver resolver = getContentResolver();
+                                String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                                List<JSONObject> docs = new ArrayList<>();
+                                collectAllDocsForZip(resolver, treeUri, treeDocId, "", 0, docs);
+                                treeFound = docs.size();
+                                byte[] buf = new byte[8192];
+                                for (JSONObject d : docs) {
+                                    String name = d.optString("name", "");
+                                    String folder = d.optString("folder", "");
+                                    String uriStr = d.optString("uri", "");
+                                    if (name.isEmpty() || uriStr.isEmpty()) continue;
+                                    String innerPath = folder.isEmpty() ? name : (folder + "/" + name);
+                                    String entryName = innerPath.startsWith("작업일지백업/") ? innerPath : ("작업일지백업/" + innerPath);
+                                    while (usedEntries.contains(entryName)) {
+                                        entryName = "dup_" + count + "_" + entryName;
+                                    }
+                                    try (InputStream in = resolver.openInputStream(Uri.parse(uriStr))) {
+                                        if (in == null) { failedOpen++; continue; }
+                                        zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                                        int n;
+                                        while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                                        zos.closeEntry();
                                         usedEntries.add(entryName);
-                                        Uri u = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
-                                        try (InputStream in = resolver.openInputStream(u)) {
-                                            if (in == null) continue;
-                                            zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
-                                            int n;
-                                            while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
-                                            zos.closeEntry();
-                                            count++;
-                                        } catch (Exception ignored) { }
+                                        count++;
+                                    } catch (Exception ex) {
+                                        failedOpen++;
+                                        lastErr = ex.getClass().getSimpleName() + ":" + ex.getMessage();
                                     }
                                 }
+                            } catch (Exception ex) {
+                                lastErr = "tree:" + ex.getClass().getSimpleName() + ":" + ex.getMessage();
                             }
-                        } else {
+                        }
+
+                        // Fallback to MediaStore when no folder is set or custom folder returned 0 files
+                        if (count == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            try {
+                                ContentResolver resolver = getContentResolver();
+                                String[] proj = new String[]{
+                                    MediaStore.Downloads._ID,
+                                    MediaStore.Downloads.DISPLAY_NAME,
+                                    MediaStore.Downloads.RELATIVE_PATH
+                                };
+                                byte[] buf = new byte[8192];
+                                try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Downloads.DATE_MODIFIED + " DESC")) {
+                                    if (c != null) {
+                                        while (c.moveToNext()) {
+                                            long id = c.getLong(0);
+                                            String name = c.getString(1);
+                                            String rel = c.getString(2);
+                                            if (name == null || rel == null) continue;
+                                            if (!rel.contains("작업일지백업")) continue;
+                                            mediaFound++;
+                                            String cleanRel = rel.replace(Environment.DIRECTORY_DOWNLOADS + "/", "");
+                                            if (cleanRel.endsWith("/")) cleanRel = cleanRel.substring(0, cleanRel.length() - 1);
+                                            int idx = cleanRel.indexOf("작업일지백업");
+                                            String zipRel = idx >= 0 ? cleanRel.substring(idx) : ("작업일지백업/" + cleanRel);
+                                            String entryName = zipRel + "/" + name;
+                                            while (usedEntries.contains(entryName)) {
+                                                entryName = "dup_" + count + "_" + entryName;
+                                            }
+                                            Uri u = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                                            try (InputStream in = resolver.openInputStream(u)) {
+                                                if (in == null) { failedOpen++; continue; }
+                                                zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                                                int n;
+                                                while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                                                zos.closeEntry();
+                                                usedEntries.add(entryName);
+                                                count++;
+                                            } catch (Exception ex) {
+                                                failedOpen++;
+                                                lastErr = ex.getClass().getSimpleName() + ":" + ex.getMessage();
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (Exception ex) {
+                                lastErr = "media:" + ex.getClass().getSimpleName() + ":" + ex.getMessage();
+                            }
+                        } else if (count == 0 && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                             File root = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
                             count = addDirToZip(zos, root, "작업일지백업", usedEntries);
                         }
                     }
 
-                    if (count == 0) {
-                        notifyZipEmailResult("ERR:no_files", 0, "");
+                    if (count == 0 || !zipFile.exists() || zipFile.length() == 0) {
+                        String diag = "ERR:no_files|폴더=" + (savedLabel == null || savedLabel.isEmpty() ? "기본경로" : savedLabel)
+                            + "|지정폴더=" + treeFound + "건|Download=" + mediaFound + "건"
+                            + (failedOpen > 0 ? "|실패=" + failedOpen + "건" : "")
+                            + (lastErr.isEmpty() ? "" : "|원인=" + lastErr);
+                        notifyZipEmailResult(diag, 0, "");
                         return;
                     }
 
