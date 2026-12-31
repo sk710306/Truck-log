@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.103");
+        root.put("version", "1.0.104");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1454,7 +1454,15 @@ public class MainActivity extends Activity {
                             Intent intent = new Intent(Intent.ACTION_SEND);
                             intent.setType("application/zip");
                             if (!targetEmail.isEmpty()) {
-                                intent.putExtra(Intent.EXTRA_EMAIL, new String[]{ targetEmail });
+                                String[] parts = targetEmail.split("[,;\\s]+");
+                                List<String> valid = new ArrayList<>();
+                                for (String p : parts) {
+                                    String t = p == null ? "" : p.trim();
+                                    if (!t.isEmpty()) valid.add(t);
+                                }
+                                if (!valid.isEmpty()) {
+                                    intent.putExtra(Intent.EXTRA_EMAIL, valid.toArray(new String[0]));
+                                }
                             }
                             intent.putExtra(Intent.EXTRA_SUBJECT, "[차량 운행 일보] 백업 파일 (" + today + ")");
                             intent.putExtra(Intent.EXTRA_TEXT, "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.");
