@@ -2200,7 +2200,7 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.1.00";
+    const APP_VERSION = "v1.0.101";
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
@@ -2241,14 +2241,14 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
     useEffect(() => {
         if (!hasNativeBackup && !hasNativeImageFolder) return;
         window.__onBackupFolderPicked = (label) => {
-            setBackupFolder(label || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
+            setBackupFolder(label || `Download/차량운행일보/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도`);
             setBackupList(null);
-            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
+            setIoMsg(label ? `저장 폴더를 변경했어요: ${label}` : `기본 저장 폴더(Download/차량운행일보/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도)로 되돌렸어요.`);
         };
         window.__onImageFolderPicked = (label) => {
             const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth();
             const ymSub = `${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월`;
-            const defLabel = `Download/운송/이미지/${ymSub}`;
+            const defLabel = `Download/차량운행일보/이미지/${ymSub}`;
             const nextLabel = label ? `${label}/${ymSub}` : defLabel;
             setImageFolder(nextLabel);
             setIoMsg(label ? `이미지 저장 경로를 변경했어요: ${nextLabel}` : `기본 이미지 저장 경로(${defLabel})로 되돌렸어요.`);
@@ -2487,7 +2487,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             hasNativeBackup && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "저장 경로: ",
-                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/운송/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도 (자동)`)),
+                    React.createElement("b", { style: { color: "var(--ink)" } }, backupFolder || `Download/차량운행일보/작업일지백업/${String(month || "").slice(0, 4) || new Date().getFullYear()}년도 (자동)`)),
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickBackupFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,
@@ -2496,7 +2496,7 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             hasNativeImageFolder && React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 } },
                 React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", wordBreak: "break-all" } },
                     "이미지 저장 경로: ",
-                    React.createElement("b", { style: { color: "var(--ink)" } }, imageFolder || (() => { const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth(); return `Download/운송/이미지/${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월 (자동)`; })())),
+                    React.createElement("b", { style: { color: "var(--ink)" } }, imageFolder || (() => { const ym = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : todayMonth(); return `Download/차량운행일보/이미지/${ym.slice(0, 4)}년도/${ym.slice(5, 7)}월 (자동)`; })())),
                 React.createElement("div", { style: { display: "flex", gap: 6 } },
                     React.createElement("button", { onClick: () => window.AndroidBackup.pickImageFolder(), style: {
                             flex: 1, background: "var(--ink)", color: "#fff", border: "none", borderRadius: 8,

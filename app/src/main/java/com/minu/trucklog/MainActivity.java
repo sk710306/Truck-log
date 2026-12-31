@@ -48,8 +48,8 @@ public class MainActivity extends Activity {
     private static final int TREE_CHOOSER_REQ = 1002;
     private static final int DIRECT_RESTORE_REQ = 1003;
     private static final int IMAGE_TREE_CHOOSER_REQ = 1004;
-    private static final String SUB_FOLDER = "운송/작업일지백업";
-    private static final String IMAGE_SUB_FOLDER = "운송/이미지";
+    private static final String SUB_FOLDER = "차량운행일보/작업일지백업";
+    private static final String IMAGE_SUB_FOLDER = "차량운행일보/이미지";
 
     private String getYearBackupFolder(String monthOrHint) {
         String yr = null;
@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.1.00");
+        root.put("version", "1.0.101");
         root.put("data", dataObj);
         return root.toString();
     }
