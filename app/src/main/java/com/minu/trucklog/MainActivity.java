@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.109");
+        root.put("version", "1.0.110");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1380,10 +1380,10 @@ public class MainActivity extends Activity {
                             try {
                                 ContentResolver resolver = getContentResolver();
                                 String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
-                                // If the picked folder contains a "작업일지백업" subfolder, zip only that subfolder in full.
-                                // Otherwise zip the entire picked folder itself (e.g. user already picked "작업일지백업").
+                                // Find "작업일지백업" recursively up to depth 4 under the configured folder.
+                                // If found, zip that folder and all of its subfolders; otherwise zip the configured folder itself.
                                 String targetDocId = treeDocId;
-                                String subBackupId = findDirectChildDirId(resolver, treeUri, treeDocId, "작업일지백업");
+                                String subBackupId = findChildDirRecursive(resolver, treeUri, treeDocId, "작업일지백업", 0);
                                 if (subBackupId != null && !subBackupId.isEmpty()) {
                                     targetDocId = subBackupId;
                                 }
@@ -1392,9 +1392,23 @@ public class MainActivity extends Activity {
                                 treeFound = docs.size();
                                 byte[] buf = new byte[8192];
                                 for (JSONObject d : docs) {
+                                    boolean isDir = d.optBoolean("isDir", false);
                                     String name = d.optString("name", "");
                                     String folder = d.optString("folder", "");
                                     String uriStr = d.optString("uri", "");
+                                    if (isDir) {
+                                        if (folder.isEmpty()) continue;
+                                        String dirEntry = folder.startsWith("작업일지백업/") ? folder : ("작업일지백업/" + folder);
+                                        if (!dirEntry.endsWith("/")) dirEntry += "/";
+                                        if (!usedEntries.contains(dirEntry)) {
+                                            try {
+                                                zos.putNextEntry(new java.util.zip.ZipEntry(dirEntry));
+                                                zos.closeEntry();
+                                                usedEntries.add(dirEntry);
+                                            } catch (Exception ignored) { }
+                                        }
+                                        continue;
+                                    }
                                     if (name.isEmpty() || uriStr.isEmpty()) continue;
                                     String innerPath = folder.isEmpty() ? name : (folder + "/" + name);
                                     String entryName = innerPath.startsWith("작업일지백업/") ? innerPath : ("작업일지백업/" + innerPath);
@@ -1687,29 +1701,36 @@ public class MainActivity extends Activity {
             notifyImageFolderChanged("");
         }
 
-        private String findDirectChildDirId(ContentResolver resolver, Uri treeUri, String parentDocId, String targetName) {
+        private String findChildDirRecursive(ContentResolver resolver, Uri treeUri, String parentDocId, String targetName, int depth) {
+            if (depth > 4) return null;
             Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
             String[] projection = new String[]{
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE
             };
+            List<String> subDirIds = new ArrayList<>();
             try (Cursor c = resolver.query(childrenUri, projection, null, null, null)) {
                 if (c == null) return null;
                 while (c.moveToNext()) {
                     String docId = c.getString(0);
                     String name = c.getString(1);
                     String mime = c.getString(2);
-                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime) && targetName.equals(name)) {
-                        return docId;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                        if (targetName.equals(name)) return docId;
+                        if (docId != null) subDirIds.add(docId);
                     }
                 }
             } catch (Exception ignored) { }
+            for (String subId : subDirIds) {
+                String found = findChildDirRecursive(resolver, treeUri, subId, targetName, depth + 1);
+                if (found != null) return found;
+            }
             return null;
         }
 
         private void collectAllDocsForZip(ContentResolver resolver, Uri treeUri, String parentDocId, String relFolder, int depth, List<JSONObject> out) {
-            if (depth > 6) return;
+            if (depth > 12) return;
             Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
             String[] projection = new String[]{
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -1727,6 +1748,10 @@ public class MainActivity extends Activity {
                     if (name == null) continue;
                     if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                         String nextFolder = relFolder.isEmpty() ? name : (relFolder + "/" + name);
+                        JSONObject dirObj = new JSONObject();
+                        dirObj.put("isDir", true);
+                        dirObj.put("folder", nextFolder);
+                        out.add(dirObj);
                         collectAllDocsForZip(resolver, treeUri, docId, nextFolder, depth + 1, out);
                     } else {
                         Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
