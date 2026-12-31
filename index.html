@@ -2200,7 +2200,17 @@ function HomeScreen({ truckNumber, month, onSelect }) {
 function SettingsSection({ truckNumber, month, onDataChange }) {
     const fileInputRef = useRef(null);
     const [ioMsg, setIoMsg] = useState("");
-    const APP_VERSION = "v1.0.102";
+    const APP_VERSION = "v1.0.103";
+    const [backupEmail, setBackupEmail] = useState(() => {
+        try {
+            if (typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.getBackupEmail === "function") {
+                const v = window.AndroidBackup.getBackupEmail();
+                if (v) return v;
+            }
+            return localStorage.getItem("settings:backupEmail") || "";
+        } catch (e) { return ""; }
+    });
+    const [zippingEmail, setZippingEmail] = useState(false);
     const hasNativeBackup = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickBackupFolder === "function";
     const hasNativeImageFolder = typeof window !== "undefined" && window.AndroidBackup && typeof window.AndroidBackup.pickImageFolder === "function";
     const [backupFolder, setBackupFolder] = useState(() => {
@@ -2252,6 +2262,16 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
             const nextLabel = label ? `${label}/${ymSub}` : defLabel;
             setImageFolder(nextLabel);
             setIoMsg(label ? `이미지 저장 경로를 변경했어요: ${nextLabel}` : `기본 이미지 저장 경로(${defLabel})로 되돌렸어요.`);
+        };
+        window.__onZipEmailDone = (status, count, zipName) => {
+            setZippingEmail(false);
+            if (status === "OK") {
+                setIoMsg(`백업 ${count}개를 ${zipName || "ZIP"}으로 압축해 메일 화면을 열었어요.`);
+            } else if (status === "ERR:no_files") {
+                setIoMsg("압축할 백업 파일(.xlsx/.json)이 없어요.");
+            } else {
+                setIoMsg(`ZIP 메일 준비 실패: ${status || "오류"}`);
+            }
         };
         window.__onNativeBackupFileRead = (status, filename, content) => {
             if (status === "OK") {
@@ -2514,6 +2534,51 @@ function SettingsSection({ truckNumber, month, onDataChange }) {
                     padding: "10px 8px", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
                 } }, "백업 파일 불러오기 (.xlsx / .json)"),
             (() => { let t = ""; try { t = localStorage.getItem("settings:lastSavedAt") || ""; } catch (e) {} return t ? React.createElement("div", { style: { fontSize: 11.5, color: "var(--sub)", textAlign: "center", fontWeight: 600, marginTop: -2 } }, `최근 저장·백업: ${t}`) : null; })(),
+            React.createElement("div", { style: { background: "#F6F3EC", border: "1px solid var(--line)", borderRadius: 10, padding: "9px 10px", display: "flex", flexDirection: "column", gap: 6, marginTop: 2 } },
+                React.createElement("div", { style: { fontSize: 11.5, fontWeight: 700, color: "var(--sub)" } }, "이메일 백업 발송 (ZIP 압축)"),
+                React.createElement("input", {
+                    type: "email",
+                    value: backupEmail,
+                    placeholder: "받을 이메일 주소 입력 (예: example@gmail.com)",
+                    onChange: (e) => {
+                        const v = e.target.value;
+                        setBackupEmail(v);
+                        try { localStorage.setItem("settings:backupEmail", v.trim()); } catch (err) {}
+                        try {
+                            if (hasNativeBackup && typeof window.AndroidBackup.setBackupEmail === "function") {
+                                window.AndroidBackup.setBackupEmail(v.trim());
+                            }
+                        } catch (err) {}
+                    },
+                    style: { ...inputStyle, height: 38, fontSize: 13, background: "#fff" }
+                }),
+                React.createElement("button", {
+                    disabled: zippingEmail,
+                    onClick: () => {
+                        const target = String(backupEmail || "").trim();
+                        if (!target) {
+                            setIoMsg("먼저 받을 이메일 주소를 입력해 주세요.");
+                            return;
+                        }
+                        if (hasNativeBackup && typeof window.AndroidBackup.zipAndEmailBackups === "function") {
+                            setZippingEmail(true);
+                            setIoMsg("백업 파일을 ZIP으로 압축하고 있어요…");
+                            try {
+                                window.AndroidBackup.zipAndEmailBackups(target);
+                            } catch (e) {
+                                setZippingEmail(false);
+                                setIoMsg("ZIP 압축 실패: " + (e && e.message ? e.message : e));
+                            }
+                        } else {
+                            setIoMsg("이 기능은 안드로이드 APK 앱에서 사용할 수 있어요.");
+                        }
+                    },
+                    style: {
+                        background: zippingEmail ? "#9AA3AB" : "#2E6DA4", color: "#fff", border: "none",
+                        borderRadius: 8, padding: "9px 10px", fontSize: 12.5, fontWeight: 800,
+                        cursor: zippingEmail ? "default" : "pointer"
+                    }
+                }, zippingEmail ? "압축 중…" : "ZIP 압축 후 메일 보내기")),
             React.createElement("div", { style: {
                     background: "#F4F1EA", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 10,
                     padding: "10px 12px", fontSize: 12.5, fontWeight: 700,

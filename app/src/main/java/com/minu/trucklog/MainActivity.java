@@ -167,6 +167,7 @@ public class MainActivity extends Activity {
     private static final String KEY_TREE_LABEL = "backup_tree_label";
     private static final String KEY_IMAGE_TREE_URI = "image_tree_uri";
     private static final String KEY_IMAGE_TREE_LABEL = "image_tree_label";
+    private static final String KEY_BACKUP_EMAIL = "backup_target_email";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
@@ -1028,7 +1029,7 @@ public class MainActivity extends Activity {
 
         JSONObject root = new JSONObject();
         root.put("app", "truck-log");
-        root.put("version", "1.0.102");
+        root.put("version", "1.0.103");
         root.put("data", dataObj);
         return root.toString();
     }
@@ -1332,6 +1333,179 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     notifyFolderChanged("");
                 }
+            });
+        }
+
+        @JavascriptInterface
+        public String getBackupEmail() {
+            return getPrefs().getString(KEY_BACKUP_EMAIL, "");
+        }
+
+        @JavascriptInterface
+        public void setBackupEmail(String email) {
+            String clean = email == null ? "" : email.trim();
+            getPrefs().edit().putString(KEY_BACKUP_EMAIL, clean).apply();
+        }
+
+        @JavascriptInterface
+        public void zipAndEmailBackups(String toEmail) {
+            final String targetEmail = (toEmail == null ? "" : toEmail.trim());
+            if (!targetEmail.isEmpty()) {
+                getPrefs().edit().putString(KEY_BACKUP_EMAIL, targetEmail).apply();
+            }
+            new Thread(() -> {
+                try {
+                    File outDir = new File(getCacheDir(), "shared_backups");
+                    if (!outDir.exists() && !outDir.mkdirs()) {
+                        notifyZipEmailResult("ERR:cache_dir_failed", 0, "");
+                        return;
+                    }
+                    File[] oldFiles = outDir.listFiles();
+                    if (oldFiles != null) {
+                        for (File old : oldFiles) {
+                            try { old.delete(); } catch (Exception ignored) { }
+                        }
+                    }
+                    String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA).format(new java.util.Date());
+                    String zipName = "차량운행일보_백업_" + today + ".zip";
+                    File zipFile = new File(outDir, zipName);
+
+                    int count = 0;
+                    java.util.Set<String> usedEntries = new java.util.HashSet<>();
+                    try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new FileOutputStream(zipFile))) {
+                        Uri treeUri = getSavedTreeUri();
+                        if (treeUri != null) {
+                            ContentResolver resolver = getContentResolver();
+                            String treeDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                            List<JSONObject> docs = new ArrayList<>();
+                            collectBackupDocs(resolver, treeUri, treeDocId, "", 0, docs);
+                            byte[] buf = new byte[8192];
+                            for (JSONObject d : docs) {
+                                String name = d.optString("name", "");
+                                String folder = d.optString("folder", "");
+                                String uriStr = d.optString("uri", "");
+                                if (name.isEmpty() || uriStr.isEmpty()) continue;
+                                String entryName = folder.isEmpty() ? name : (folder + "/" + name);
+                                if (usedEntries.contains(entryName)) {
+                                    entryName = count + "_" + entryName;
+                                }
+                                usedEntries.add(entryName);
+                                try (InputStream in = resolver.openInputStream(Uri.parse(uriStr))) {
+                                    if (in == null) continue;
+                                    zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                                    zos.closeEntry();
+                                    count++;
+                                } catch (Exception ignored) { }
+                            }
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            ContentResolver resolver = getContentResolver();
+                            String[] proj = new String[]{
+                                MediaStore.Downloads._ID,
+                                MediaStore.Downloads.DISPLAY_NAME,
+                                MediaStore.Downloads.RELATIVE_PATH
+                            };
+                            String sel = "(" + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? OR " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ?)";
+                            String[] args = new String[]{ "%.xlsx", "%.json" };
+                            byte[] buf = new byte[8192];
+                            try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, sel, args, MediaStore.Downloads.DATE_MODIFIED + " DESC")) {
+                                if (c != null) {
+                                    while (c.moveToNext()) {
+                                        long id = c.getLong(0);
+                                        String name = c.getString(1);
+                                        String rel = c.getString(2);
+                                        if (name == null || rel == null) continue;
+                                        if (!rel.contains(SUB_FOLDER) && !rel.contains("운송/작업일지백업")) continue;
+                                        String cleanRel = rel.replace(Environment.DIRECTORY_DOWNLOADS + "/", "");
+                                        if (cleanRel.endsWith("/")) cleanRel = cleanRel.substring(0, cleanRel.length() - 1);
+                                        String entryName = cleanRel.isEmpty() ? name : (cleanRel + "/" + name);
+                                        if (usedEntries.contains(entryName)) {
+                                            entryName = count + "_" + entryName;
+                                        }
+                                        usedEntries.add(entryName);
+                                        Uri u = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+                                        try (InputStream in = resolver.openInputStream(u)) {
+                                            if (in == null) continue;
+                                            zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                                            int n;
+                                            while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                                            zos.closeEntry();
+                                            count++;
+                                        } catch (Exception ignored) { }
+                                    }
+                                }
+                            }
+                        } else {
+                            File root = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), SUB_FOLDER);
+                            count = addDirToZip(zos, root, "", usedEntries);
+                        }
+                    }
+
+                    if (count == 0) {
+                        notifyZipEmailResult("ERR:no_files", 0, "");
+                        return;
+                    }
+
+                    final int fileCount = count;
+                    final Uri contentUri = Uri.parse("content://" + ZipShareProvider.AUTHORITY + "/" + Uri.encode(zipName));
+                    runOnUiThread(() -> {
+                        try {
+                            Intent intent = new Intent(Intent.ACTION_SEND);
+                            intent.setType("application/zip");
+                            if (!targetEmail.isEmpty()) {
+                                intent.putExtra(Intent.EXTRA_EMAIL, new String[]{ targetEmail });
+                            }
+                            intent.putExtra(Intent.EXTRA_SUBJECT, "[차량 운행 일보] 백업 파일 (" + today + ")");
+                            intent.putExtra(Intent.EXTRA_TEXT, "차량 운행 일보 백업 파일 " + fileCount + "건을 압축해 첨부합니다.");
+                            intent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(intent, "백업 ZIP 메일 보내기"));
+                            notifyZipEmailResult("OK", fileCount, zipName);
+                        } catch (Exception e) {
+                            notifyZipEmailResult("ERR:" + e.getMessage(), fileCount, zipName);
+                        }
+                    });
+                } catch (Exception e) {
+                    notifyZipEmailResult("ERR:" + e.getMessage(), 0, "");
+                }
+            }).start();
+        }
+
+        private int addDirToZip(java.util.zip.ZipOutputStream zos, File dir, String prefix, java.util.Set<String> usedEntries) {
+            if (dir == null || !dir.exists()) return 0;
+            File[] files = dir.listFiles();
+            if (files == null) return 0;
+            int cnt = 0;
+            byte[] buf = new byte[8192];
+            for (File f : files) {
+                if (f.isDirectory()) {
+                    String np = prefix.isEmpty() ? f.getName() : (prefix + "/" + f.getName());
+                    cnt += addDirToZip(zos, f, np, usedEntries);
+                } else {
+                    String lower = f.getName().toLowerCase();
+                    if (!lower.endsWith(".xlsx") && !lower.endsWith(".json")) continue;
+                    String entryName = prefix.isEmpty() ? f.getName() : (prefix + "/" + f.getName());
+                    if (usedEntries.contains(entryName)) entryName = cnt + "_" + entryName;
+                    usedEntries.add(entryName);
+                    try (InputStream in = new java.io.FileInputStream(f)) {
+                        zos.putNextEntry(new java.util.zip.ZipEntry(entryName));
+                        int n;
+                        while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                        zos.closeEntry();
+                        cnt++;
+                    } catch (Exception ignored) { }
+                }
+            }
+            return cnt;
+        }
+
+        private void notifyZipEmailResult(String status, int count, String zipName) {
+            runOnUiThread(() -> {
+                String safeStatus = JSONObject.quote(status == null ? "" : status);
+                String safeZip = JSONObject.quote(zipName == null ? "" : zipName);
+                String js = "if(window.__onZipEmailDone)window.__onZipEmailDone(" + safeStatus + "," + count + "," + safeZip + ");";
+                webView.evaluateJavascript(js, null);
             });
         }
 
